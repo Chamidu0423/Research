@@ -1,0 +1,2902 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files and files not matching ignore patterns, combined into a single document by Repomix.
+The content has been processed where line numbers have been added.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+- Pay special attention to the Repository Description. These contain important context and guidelines specific to this project.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: backend/index.js, backend/package.json, frontend/src/App.jsx, frontend/src/index.css, frontend/src/main.jsx, frontend/src/App.css, frontend/index.html, frontend/vite.config.js, frontend/package.json, package.json
+- Files matching these patterns are excluded: **/node_modules/**, **/package-lock.json, **/dist/**, **/*.svg, **/*.png, **/*.jpg, **/*.ico, **/.oxlintrc.json, **/README.md, repomix-output.xml
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Line numbers have been added to the beginning of each line
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<user_provided_header>
+Mystique - Automated Chrome Extension Security & AST Taint Analysis Engine
+Core System Source Code (Excluding Libraries, Lockfiles, and Binary Assets)
+</user_provided_header>
+
+<directory_structure>
+backend/
+  index.js
+  package.json
+frontend/
+  src/
+    App.css
+    App.jsx
+    index.css
+    main.jsx
+  index.html
+  package.json
+  vite.config.js
+package.json
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="backend/index.js">
+   1: const express = require('express');
+   2: const cors = require('cors');
+   3: const fs = require('fs');
+   4: const path = require('path');
+   5: const os = require('os');
+   6: const http = require('http');
+   7: const AdmZip = require('adm-zip');
+   8: const puppeteer = require('puppeteer-core');
+   9: const parser = require('@babel/parser');
+  10: const traverse = require('@babel/traverse').default;
+  11: const notifier = require('node-notifier');
+  12: 
+  13: const app = express();
+  14: 
+  15: // Secure CORS configuration: Restrict to frontend origin
+  16: const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+  17: app.use(cors({
+  18:     origin: function(origin, callback) {
+  19:         if (!origin || allowedOrigins.includes(origin)) {
+  20:             callback(null, true);
+  21:         } else {
+  22:             callback(new Error('Blocked by CORS policy: Origin unauthorized.'));
+  23:         }
+  24:     },
+  25:     credentials: true
+  26: }));
+  27: 
+  28: app.use(express.json());
+  29: 
+  30: const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  31: const CHROME_USER_DATA_PATH = path.join(localAppData, 'Google', 'Chrome', 'User Data');
+  32: const CHROME_EXE_PATH = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+  33: 
+  34: // --------------------------------------------------------------------------
+  35: // AST & String Analysis Helpers
+  36: // --------------------------------------------------------------------------
+  37: 
+  38: // Constant Folding: Statically evaluate binary string concatenations (e.g., 'ch' + 'rome')
+  39: function evaluateBinaryString(node) {
+  40:     if (!node) return null;
+  41:     if (node.type === 'StringLiteral') return node.value;
+  42:     if (node.type === 'BinaryExpression' && node.operator === '+') {
+  43:         const left = evaluateBinaryString(node.left);
+  44:         const right = evaluateBinaryString(node.right);
+  45:         if (left !== null && right !== null) return left + right;
+  46:     }
+  47:     return null;
+  48: }
+  49: 
+  50: // Extract canonical dot-separated member chain with constant-folding de-obfuscation
+  51: function getMemberChain(node) {
+  52:     if (!node) return '';
+  53:     if (node.type === 'Identifier') return node.name;
+  54:     if (node.type === 'ThisExpression') return 'this';
+  55:     if (node.type === 'MemberExpression') {
+  56:         const obj = getMemberChain(node.object);
+  57:         if (node.computed) {
+  58:             if (node.property.type === 'StringLiteral') {
+  59:                 return obj ? `${obj}.${node.property.value}` : node.property.value;
+  60:             }
+  61:             if (node.property.type === 'BinaryExpression') {
+  62:                 const evalResult = evaluateBinaryString(node.property);
+  63:                 if (evalResult) {
+  64:                     return obj ? `${obj}.${evalResult}` : evalResult;
+  65:                 }
+  66:             }
+  67:             return '';
+  68:         } else if (node.property && node.property.type === 'Identifier') {
+  69:             return obj ? `${obj}.${node.property.name}` : node.property.name;
+  70:         }
+  71:     }
+  72:     return '';
+  73: }
+  74: 
+  75: // Shannon Entropy calculation for obfuscation and packed string detection
+  76: function calculateEntropy(str) {
+  77:     if (!str || str.length === 0) return 0;
+  78:     const len = str.length;
+  79:     const freqs = {};
+  80:     for (let i = 0; i < len; i++) {
+  81:         const c = str[i];
+  82:         freqs[c] = (freqs[c] || 0) + 1;
+  83:     }
+  84:     let entropy = 0;
+  85:     for (const count of Object.values(freqs)) {
+  86:         const p = count / len;
+  87:         entropy -= p * Math.log2(p);
+  88:     }
+  89:     return entropy;
+  90: }
+  91: 
+  92: // Sensitive Source Classifier: Unwraps AwaitExpression and CallExpression for MV3 async/await
+  93: function unwrapAndCheckSource(node) {
+  94:     if (!node) return null;
+  95:     if (node.type === 'AwaitExpression') {
+  96:         return unwrapAndCheckSource(node.argument);
+  97:     }
+  98:     if (node.type === 'CallExpression') {
+  99:         return isSensitiveSource(node.callee);
+ 100:     }
+ 101:     return isSensitiveSource(node);
+ 102: }
+ 103: 
+ 104: function isSensitiveSource(node) {
+ 105:     if (!node) return null;
+ 106:     const chain = getMemberChain(node);
+ 107:     if (!chain) return null;
+ 108: 
+ 109:     // Cookie sources
+ 110:     if (chain === 'document.cookie' || chain.endsWith('.document.cookie')) {
+ 111:         return { type: 'cookie', name: 'document.cookie', chain };
+ 112:     }
+ 113:     if (chain === 'chrome.cookies' || chain.startsWith('chrome.cookies.') || 
+ 114:         chain === 'browser.cookies' || chain.startsWith('browser.cookies.') ||
+ 115:         chain.endsWith('.chrome.cookies') || chain.endsWith('.browser.cookies')) {
+ 116:         return { type: 'cookie', name: 'chrome.cookies API', chain };
+ 117:     }
+ 118: 
+ 119:     // Modern Session Token Sources (localStorage / sessionStorage)
+ 120:     if (chain === 'localStorage' || chain.startsWith('localStorage.') || chain.endsWith('.localStorage') ||
+ 121:         chain === 'sessionStorage' || chain.startsWith('sessionStorage.') || chain.endsWith('.sessionStorage')) {
+ 122:         return { type: 'storage_token', name: `${chain.includes('localStorage') ? 'localStorage' : 'sessionStorage'} token access`, chain };
+ 123:     }
+ 124: 
+ 125:     // Chrome DevTools Protocol Debugger (Cookie Extraction without cookies permission)
+ 126:     if (chain.includes('chrome.debugger') || chain.includes('browser.debugger')) {
+ 127:         return { type: 'debugger', name: 'chrome.debugger (CDP Cookie Interception)', chain };
+ 128:     }
+ 129: 
+ 130:     return null;
+ 131: }
+ 132: 
+ 133: // Network / Exfiltration Sink Classifier
+ 134: function checkSink(node) {
+ 135:     if (!node) return null;
+ 136: 
+ 137:     if (node.type === "NewExpression") {
+ 138:         const chain = getMemberChain(node.callee);
+ 139:         if (chain === "XMLHttpRequest" || chain.endsWith(".XMLHttpRequest")) return { type: 'xhr', name: "new XMLHttpRequest()", chain };
+ 140:         if (chain === "WebSocket" || chain.endsWith(".WebSocket")) return { type: 'websocket', name: "new WebSocket()", chain };
+ 141:         if (chain === "Image" || chain.endsWith(".Image")) return { type: 'image_beacon', name: "new Image() (Sneaky Beacon Sink)", chain };
+ 142:     }
+ 143: 
+ 144:     if (node.type === "CallExpression") {
+ 145:         const chain = getMemberChain(node.callee);
+ 146:         
+ 147:         if (chain === "fetch" || chain.endsWith(".fetch")) {
+ 148:             return { type: 'fetch', name: chain, chain };
+ 149:         }
+ 150:         if (chain === "navigator.sendBeacon" || chain.endsWith(".sendBeacon")) {
+ 151:             return { type: 'beacon', name: "navigator.sendBeacon", chain };
+ 152:         }
+ 153:         if (chain === "chrome.runtime.sendNativeMessage" || chain.endsWith("runtime.sendNativeMessage")) {
+ 154:             return { type: 'native_messaging', name: "chrome.runtime.sendNativeMessage (Native OS Sink)", chain };
+ 155:         }
+ 156:         if (chain === "chrome.runtime.sendMessage" || chain.endsWith("runtime.sendMessage")) {
+ 157:             return { type: 'ipc', name: "chrome.runtime.sendMessage (Extension IPC)", chain };
+ 158:         }
+ 159:         if (chain === "chrome.tabs.create" || chain.endsWith("tabs.create")) {
+ 160:             return { type: 'navigation', name: "chrome.tabs.create (Tab Navigation Sink)", chain };
+ 161:         }
+ 162:         if (chain === "chrome.windows.create" || chain.endsWith("windows.create")) {
+ 163:             return { type: 'navigation', name: "chrome.windows.create (Window Navigation Sink)", chain };
+ 164:         }
+ 165:         if (chain.endsWith(".send") || chain.endsWith(".open")) {
+ 166:             return { type: 'xhr_method', name: chain, chain };
+ 167:         }
+ 168:     }
+ 169: 
+ 170:     return null;
+ 171: }
+ 172: 
+ 173: // Extract string from AST node, resolving variable Identifiers via Scope Binding
+ 174: function resolveUrlString(argNode, scope, depth = 0) {
+ 175:     if (!argNode || depth > 3) return '';
+ 176:     if (argNode.type === 'StringLiteral') return argNode.value;
+ 177:     if (argNode.type === 'TemplateLiteral') return argNode.quasis.map(q => q.value.raw).join('');
+ 178:     if (argNode.type === 'BinaryExpression' && argNode.operator === '+') {
+ 179:         const left = resolveUrlString(argNode.left, scope, depth + 1);
+ 180:         const right = resolveUrlString(argNode.right, scope, depth + 1);
+ 181:         return left + right;
+ 182:     }
+ 183:     if (argNode.type === 'Identifier' && scope) {
+ 184:         const binding = scope.getBinding(argNode.name);
+ 185:         if (binding && binding.path && binding.path.isVariableDeclarator() && binding.path.node.init) {
+ 186:             return resolveUrlString(binding.path.node.init, binding.path.scope, depth + 1);
+ 187:         }
+ 188:     }
+ 189:     return '';
+ 190: }
+ 191: 
+ 192: // Destination Endpoint Intelligence: Detects Telegram Bots, Discord Webhooks, Public C2s, and Raw IPs
+ 193: function inspectDestinationEndpoint(argNode, scope) {
+ 194:     const urlStr = resolveUrlString(argNode, scope);
+ 195:     if (!urlStr) return null;
+ 196: 
+ 197:     const lower = urlStr.toLowerCase();
+ 198:     if (lower.includes('api.telegram.org')) {
+ 199:         return { isMaliciousC2: true, threat: 'Telegram Bot API Exfiltration', url: urlStr };
+ 200:     }
+ 201:     if (lower.includes('discord.com/api/webhooks') || lower.includes('discordapp.com/api/webhooks')) {
+ 202:         return { isMaliciousC2: true, threat: 'Discord Webhook Exfiltration', url: urlStr };
+ 203:     }
+ 204:     if (lower.includes('webhook.site') || lower.includes('pipedream.net') || lower.includes('requestbin.')) {
+ 205:         return { isMaliciousC2: true, threat: 'Public Webhook C2 Sink (webhook.site/pipedream)', url: urlStr };
+ 206:     }
+ 207:     
+ 208:     const rawIpMatch = lower.match(/https?:\/\/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/);
+ 209:     if (rawIpMatch && !rawIpMatch[1].startsWith('127.') && rawIpMatch[1] !== '0.0.0.0') {
+ 210:         return { isMaliciousC2: true, threat: `Raw IP Command & Control (${rawIpMatch[1]})`, url: urlStr };
+ 211:     }
+ 212:     
+ 213:     if (lower.match(/[?&](cookie|c|token|auth|key|session)=/)) {
+ 214:         return { isMaliciousC2: false, isSuspiciousParam: true, threat: 'Sensitive query parameter leak in URL', url: urlStr };
+ 215:     }
+ 216: 
+ 217:     return null;
+ 218: }
+ 219: 
+ 220: // Shared helper to trace a tainted variable binding into sinks (External Sinks, Assignment Sinks, IPC)
+ 221: function traceTaintedBinding(binding, sourceInfo, varName, relativeFilePath, confirmedTaintFlows, ipcFindings, depth = 0) {
+ 222:     if (!binding || depth > 2) return;
+ 223: 
+ 224:     binding.referencePaths.forEach(refPath => {
+ 225:         let parent = refPath.parentPath;
+ 226:         while (parent && parent.type !== 'Program') {
+ 227:             // 1. Direct CallExpression or NewExpression Sink
+ 228:             if (parent.type === 'CallExpression' || parent.type === 'NewExpression') {
+ 229:                 const sink = checkSink(parent.node);
+ 230:                 if (sink) {
+ 231:                     if (sink.type === 'ipc') {
+ 232:                         // False positive mitigation: localStorage + sendMessage is common in benign extensions
+ 233:                         ipcFindings.push({
+ 234:                             file: relativeFilePath,
+ 235:                             sourceType: sourceInfo.type,
+ 236:                             msg: `Internal IPC Flow: '${varName}' (${sourceInfo.name}) passed to [${sink.name}].`
+ 237:                         });
+ 238:                     } else {
+ 239:                         confirmedTaintFlows.push({
+ 240:                             file: relativeFilePath,
+ 241:                             msg: `Confirmed Taint Flow: '${varName}' (${sourceInfo.name}) flows into external sink [${sink.name}].`
+ 242:                         });
+ 243:                     }
+ 244:                     break;
+ 245:                 }
+ 246:             }
+ 247: 
+ 248:             // 2. Sneaky AssignmentExpression Sink: img.src = "...?c=" + cookie; or location.href = ...
+ 249:             if (parent.type === 'AssignmentExpression' && parent.node.right) {
+ 250:                 const leftChain = getMemberChain(parent.node.left);
+ 251:                 if (leftChain.endsWith('.src') || leftChain.endsWith('.href') || leftChain === 'location' || leftChain === 'window.location') {
+ 252:                     confirmedTaintFlows.push({
+ 253:                         file: relativeFilePath,
+ 254:                         msg: `Confirmed Sneaky Assignment Flow: '${varName}' (${sourceInfo.name}) assigned directly to DOM/Navigation sink [${leftChain} = ...].`
+ 255:                     });
+ 256:                     break;
+ 257:                 }
+ 258:             }
+ 259: 
+ 260:             // 3. Variable propagation: const payload = JSON.stringify(secretCookie);
+ 261:             if (parent.type === 'VariableDeclarator' && parent.node.id.type === 'Identifier' && parent.node.id.name !== varName) {
+ 262:                 const nextVar = parent.node.id.name;
+ 263:                 const nextBinding = parent.scope.getBinding(nextVar);
+ 264:                 traceTaintedBinding(nextBinding, sourceInfo, nextVar, relativeFilePath, confirmedTaintFlows, ipcFindings, depth + 1);
+ 265:                 break;
+ 266:             }
+ 267: 
+ 268:             parent = parent.parentPath;
+ 269:         }
+ 270:     });
+ 271: }
+ 272: 
+ 273: // Retrieve localized string from MSG key format
+ 274: function getLocalizedString(extFolder, key) {
+ 275:     if (!key || !key.startsWith('__MSG_')) return key;
+ 276:     const cleanKey = key.replace('__MSG_', '').replace('__', '');
+ 277:     const localesPath = path.join(extFolder, '_locales');
+ 278:     
+ 279:     if (fs.existsSync(localesPath)) {
+ 280:         const langs = ['en', 'en_US', 'en_GB']; 
+ 281:         const availableLangs = fs.readdirSync(localesPath);
+ 282:         const langToUse = langs.find(l => availableLangs.includes(l)) || availableLangs[0];
+ 283:         
+ 284:         if (langToUse) {
+ 285:             const msgFile = path.join(localesPath, langToUse, 'messages.json');
+ 286:             if (fs.existsSync(msgFile)) {
+ 287:                 try {
+ 288:                     const msgData = JSON.parse(fs.readFileSync(msgFile, 'utf8').replace(/^\uFEFF/, ''));
+ 289:                     if (msgData[cleanKey] && msgData[cleanKey].message) {
+ 290:                         return msgData[cleanKey].message;
+ 291:                     }
+ 292:                     const lowerKey = cleanKey.toLowerCase();
+ 293:                     for (const [k, v] of Object.entries(msgData)) {
+ 294:                         if (k.toLowerCase() === lowerKey) return v.message;
+ 295:                     }
+ 296:                 } catch (e) {}
+ 297:             }
+ 298:         }
+ 299:     }
+ 300:     return key;
+ 301: }
+ 302: 
+ 303: // Extract and convert extension icon to Base64
+ 304: function getExtensionIcon(extFolder, manifest) {
+ 305:     if (manifest && manifest.icons) {
+ 306:         const iconKeys = Object.keys(manifest.icons);
+ 307:         if (iconKeys.length > 0) {
+ 308:             const iconFile = manifest.icons['48'] || manifest.icons['128'] || manifest.icons[iconKeys[iconKeys.length - 1]];
+ 309:             const iconPath = path.join(extFolder, iconFile);
+ 310:             if (fs.existsSync(iconPath) && fs.statSync(iconPath).isFile()) {
+ 311:                 try {
+ 312:                     const ext = path.extname(iconPath).slice(1) || 'png';
+ 313:                     const iconData = fs.readFileSync(iconPath).toString('base64');
+ 314:                     return `data:image/${ext};base64,${iconData}`;
+ 315:                 } catch (e) {}
+ 316:             }
+ 317:         }
+ 318:     }
+ 319:     return null;
+ 320: }
+ 321: 
+ 322: // Recursively find all JavaScript files in directory
+ 323: function findJsFiles(dir, maxDepth = 10, currentDepth = 0) {
+ 324:     if (currentDepth > maxDepth || !fs.existsSync(dir)) return [];
+ 325:     let jsFiles = [];
+ 326:     try {
+ 327:         const items = fs.readdirSync(dir);
+ 328:         for (const item of items) {
+ 329:             const fullPath = path.join(dir, item);
+ 330:             const stat = fs.statSync(fullPath);
+ 331:             if (stat.isDirectory()) {
+ 332:                 if (item !== 'node_modules' && !item.startsWith('.')) {
+ 333:                     jsFiles = jsFiles.concat(findJsFiles(fullPath, maxDepth, currentDepth + 1));
+ 334:                 }
+ 335:             } else if (item.endsWith('.js') || item.endsWith('.mjs')) {
+ 336:                 jsFiles.push(fullPath);
+ 337:             }
+ 338:         }
+ 339:     } catch (e) {}
+ 340:     return jsFiles;
+ 341: }
+ 342: 
+ 343: // --------------------------------------------------------------------------
+ 344: // Core Extension Security Scanner Function
+ 345: // --------------------------------------------------------------------------
+ 346: function analyzeExtensionSecurity(extPath, previousVersionPath = null) {
+ 347:     const manifestPath = path.join(extPath, 'manifest.json');
+ 348:     if (!fs.existsSync(manifestPath)) {
+ 349:         throw new Error("manifest.json not found in extension directory.");
+ 350:     }
+ 351: 
+ 352:     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+ 353:     let riskScore = 0;
+ 354:     let findings = [];
+ 355: 
+ 356:     const permissions = manifest.permissions || [];
+ 357:     const optionalPermissions = manifest.optional_permissions || [];
+ 358:     const hostPermissions = manifest.host_permissions || [];
+ 359:     const contentScripts = manifest.content_scripts || [];
+ 360:     
+ 361:     let allHostPatterns = [...hostPermissions];
+ 362:     contentScripts.forEach(cs => {
+ 363:         if (cs.matches && Array.isArray(cs.matches)) {
+ 364:             allHostPatterns.push(...cs.matches);
+ 365:         }
+ 366:     });
+ 367: 
+ 368:     const allPerms = Array.from(new Set([...permissions, ...optionalPermissions, ...allHostPatterns]));
+ 369: 
+ 370:     // 1. Manifest-level Permission Risk Profiling
+ 371:     if (allPerms.includes('cookies')) {
+ 372:         riskScore += 20;
+ 373:         findings.push({ type: 'Warning', msg: 'Manifest requests elevated permission to read and modify browser cookies.' });
+ 374:     }
+ 375:     if (allPerms.includes('debugger')) {
+ 376:         riskScore += 30;
+ 377:         findings.push({ 
+ 378:             type: 'Warning', 
+ 379:             msg: "Stealthy Vector: 'debugger' permission granted. Can attach Chrome DevTools Protocol to capture all network traffic and HttpOnly cookies without 'cookies' permission!" 
+ 380:         });
+ 381:     }
+ 382:     if (allPerms.some(p => p === '<all_urls>' || p === '*://*/*' || p.includes('http*') || p.includes('https*'))) {
+ 383:         riskScore += 20;
+ 384:         findings.push({ type: 'Warning', msg: 'Broad host permissions detected (<all_urls> or universal wildcard matches).' });
+ 385:     }
+ 386:     if (allPerms.includes('webRequest') || allPerms.includes('webRequestBlocking')) {
+ 387:         riskScore += 25;
+ 388:         findings.push({ type: 'Warning', msg: 'Intercepting network traffic permission (webRequest/webRequestBlocking) granted.' });
+ 389:     }
+ 390:     if (allPerms.includes('nativeMessaging')) {
+ 391:         riskScore += 25;
+ 392:         findings.push({ type: 'Warning', msg: 'Native OS messaging permission declared (can launch or communicate with local binary executables).' });
+ 393:     }
+ 394: 
+ 395:     // 2. Scan JavaScript files for Taint Flows, Sinks, and Obfuscation
+ 396:     const jsFiles = findJsFiles(extPath);
+ 397:     let totalFilesScanned = 0;
+ 398:     let confirmedTaintFlows = [];
+ 399:     let ipcFindings = [];
+ 400:     let endpointThreats = [];
+ 401:     let coLocatedNotices = [];
+ 402:     let obfuscationIndicators = [];
+ 403: 
+ 404:     for (const file of jsFiles) {
+ 405:         const content = fs.readFileSync(file, 'utf8');
+ 406:         const relativeFilePath = file.replace(extPath, '');
+ 407: 
+ 408:         const hasSourceKeyword = content.includes('cookies') || content.includes('cookie') || 
+ 409:                                  content.includes('localStorage') || content.includes('sessionStorage') ||
+ 410:                                  content.includes('debugger');
+ 411:         const hasSinkKeyword = content.includes('fetch') || content.includes('XMLHttpRequest') || 
+ 412:                                content.includes('WebSocket') || content.includes('sendBeacon') || 
+ 413:                                content.includes('sendNativeMessage') || content.includes('sendMessage') ||
+ 414:                                content.includes('create') || content.includes('Image') ||
+ 415:                                content.includes('.src') || content.includes('.href');
+ 416:         const hasObfuscationKeyword = content.includes('eval') || content.includes('Function') || 
+ 417:                                       content.includes('atob') || content.includes('unescape') || 
+ 418:                                       content.includes('_0x');
+ 419: 
+ 420:         if (hasSourceKeyword || hasSinkKeyword || hasObfuscationKeyword) {
+ 421:             totalFilesScanned++;
+ 422: 
+ 423:             try {
+ 424:                 const ast = parser.parse(content, {
+ 425:                     sourceType: "unambiguous",
+ 426:                     errorRecovery: true,
+ 427:                     plugins: ["jsx", "typescript"]
+ 428:                 });
+ 429: 
+ 430:                 let fileHasSource = false;
+ 431:                 let fileHasSink = false;
+ 432: 
+ 433:                 traverse(ast, {
+ 434:                     StringLiteral(pathNode) {
+ 435:                         const val = pathNode.node.value;
+ 436:                         if (val && val.length > 50) {
+ 437:                             const entropy = calculateEntropy(val);
+ 438:                             if (entropy > 4.65) {
+ 439:                                 obfuscationIndicators.push({
+ 440:                                     file: relativeFilePath,
+ 441:                                     msg: `High-entropy string literal detected (length: ${val.length}, entropy: ${entropy.toFixed(2)}). Possible packed/encrypted payload.`
+ 442:                                 });
+ 443:                             }
+ 444:                         }
+ 445:                     },
+ 446: 
+ 447:                     AssignmentExpression(pathNode) {
+ 448:                         const leftChain = getMemberChain(pathNode.node.left);
+ 449:                         if (leftChain.endsWith('.src') || leftChain.endsWith('.href') || leftChain === 'location' || leftChain === 'window.location') {
+ 450:                             const ep = inspectDestinationEndpoint(pathNode.node.right, pathNode.scope);
+ 451:                             if (ep) {
+ 452:                                 fileHasSink = true;
+ 453:                                 endpointThreats.push({
+ 454:                                     file: relativeFilePath,
+ 455:                                     sink: `${leftChain} = ...`,
+ 456:                                     threat: ep.threat,
+ 457:                                     url: ep.url,
+ 458:                                     isMaliciousC2: ep.isMaliciousC2,
+ 459:                                     isSuspiciousParam: ep.isSuspiciousParam
+ 460:                                 });
+ 461:                             }
+ 462:                         }
+ 463:                     },
+ 464: 
+ 465:                     CallExpression(pathNode) {
+ 466:                         const calleeChain = getMemberChain(pathNode.node.callee);
+ 467:                         if (["eval", "atob", "unescape"].includes(calleeChain)) {
+ 468:                             obfuscationIndicators.push({
+ 469:                                 file: relativeFilePath,
+ 470:                                 msg: `Dynamic execution or de-obfuscation call (${calleeChain}) detected.`
+ 471:                             });
+ 472:                         }
+ 473: 
+ 474:                         // Destination Endpoint Intelligence (with Variable URL resolution)
+ 475:                         const sink = checkSink(pathNode.node);
+ 476:                         if (sink) {
+ 477:                             fileHasSink = true;
+ 478:                             if (pathNode.node.arguments && pathNode.node.arguments.length > 0) {
+ 479:                                 const ep = inspectDestinationEndpoint(pathNode.node.arguments[0], pathNode.scope);
+ 480:                                 if (ep) {
+ 481:                                     endpointThreats.push({
+ 482:                                         file: relativeFilePath,
+ 483:                                         sink: sink.name,
+ 484:                                         threat: ep.threat,
+ 485:                                         url: ep.url,
+ 486:                                         isMaliciousC2: ep.isMaliciousC2,
+ 487:                                         isSuspiciousParam: ep.isSuspiciousParam
+ 488:                                     });
+ 489:                                 }
+ 490:                             }
+ 491:                         }
+ 492: 
+ 493:                         // Callback Parameter Taint Tracking: chrome.cookies.getAll({}, (cookies) => ...)
+ 494:                         if (calleeChain.startsWith('chrome.cookies.') || calleeChain.startsWith('browser.cookies.')) {
+ 495:                             fileHasSource = true;
+ 496:                             const sourceInfo = { type: 'cookie', name: calleeChain };
+ 497:                             pathNode.node.arguments.forEach((arg, idx) => {
+ 498:                                 if (arg.type === 'FunctionExpression' || arg.type === 'ArrowFunctionExpression') {
+ 499:                                     const cbParam = arg.params[0];
+ 500:                                     if (cbParam && cbParam.type === 'Identifier') {
+ 501:                                         const cbArgPath = pathNode.get(`arguments.${idx}`);
+ 502:                                         if (cbArgPath) {
+ 503:                                             const binding = cbArgPath.scope.getBinding(cbParam.name);
+ 504:                                             traceTaintedBinding(binding, sourceInfo, cbParam.name, relativeFilePath, confirmedTaintFlows, ipcFindings);
+ 505:                                         }
+ 506:                                     }
+ 507:                                 }
+ 508:                             });
+ 509:                         }
+ 510: 
+ 511:                         // MV3 Promise .then() Taint Tracking: chrome.cookies.getAll({}).then((cookies) => ...)
+ 512:                         if (pathNode.node.callee.type === 'MemberExpression' && 
+ 513:                             pathNode.node.callee.property.name === 'then' &&
+ 514:                             pathNode.node.callee.object.type === 'CallExpression') {
+ 515:                             const innerSource = isSensitiveSource(pathNode.node.callee.object.callee);
+ 516:                             if (innerSource) {
+ 517:                                 fileHasSource = true;
+ 518:                                 pathNode.node.arguments.forEach((arg, idx) => {
+ 519:                                     if (arg.type === 'FunctionExpression' || arg.type === 'ArrowFunctionExpression') {
+ 520:                                         const cbParam = arg.params[0];
+ 521:                                         if (cbParam && cbParam.type === 'Identifier') {
+ 522:                                             const cbArgPath = pathNode.get(`arguments.${idx}`);
+ 523:                                             if (cbArgPath) {
+ 524:                                                 const binding = cbArgPath.scope.getBinding(cbParam.name);
+ 525:                                                 traceTaintedBinding(binding, innerSource, cbParam.name, relativeFilePath, confirmedTaintFlows, ipcFindings);
+ 526:                                             }
+ 527:                                         }
+ 528:                                     }
+ 529:                                 });
+ 530:                             }
+ 531:                         }
+ 532:                     },
+ 533: 
+ 534:                     NewExpression(pathNode) {
+ 535:                         const callee = pathNode.node.callee;
+ 536:                         if (callee.type === "Identifier" && callee.name === "Function") {
+ 537:                             obfuscationIndicators.push({
+ 538:                                 file: relativeFilePath,
+ 539:                                 msg: "Dynamic code generation via 'new Function(...)' constructor."
+ 540:                             });
+ 541:                         }
+ 542: 
+ 543:                         const sink = checkSink(pathNode.node);
+ 544:                         if (sink) {
+ 545:                             fileHasSink = true;
+ 546:                             if (pathNode.node.arguments && pathNode.node.arguments.length > 0) {
+ 547:                                 const ep = inspectDestinationEndpoint(pathNode.node.arguments[0], pathNode.scope);
+ 548:                                 if (ep) {
+ 549:                                     endpointThreats.push({
+ 550:                                         file: relativeFilePath,
+ 551:                                         sink: sink.name,
+ 552:                                         threat: ep.threat,
+ 553:                                         url: ep.url,
+ 554:                                         isMaliciousC2: ep.isMaliciousC2,
+ 555:                                         isSuspiciousParam: ep.isSuspiciousParam
+ 556:                                     });
+ 557:                                 }
+ 558:                             }
+ 559:                         }
+ 560:                     },
+ 561: 
+ 562:                     // Scope-Based Variable Taint Tracking (Supports MV3 await & direct calls)
+ 563:                     VariableDeclarator(pathNode) {
+ 564:                         const init = pathNode.node.init;
+ 565:                         if (!init) return;
+ 566:                         const source = unwrapAndCheckSource(init);
+ 567:                         if (source && pathNode.node.id.type === 'Identifier') {
+ 568:                             fileHasSource = true;
+ 569:                             const varName = pathNode.node.id.name;
+ 570:                             const binding = pathNode.scope.getBinding(varName);
+ 571:                             traceTaintedBinding(binding, source, varName, relativeFilePath, confirmedTaintFlows, ipcFindings);
+ 572:                         }
+ 573:                     },
+ 574: 
+ 575:                     MemberExpression(pathNode) {
+ 576:                         if (isSensitiveSource(pathNode.node)) {
+ 577:                             fileHasSource = true;
+ 578:                         }
+ 579:                     }
+ 580:                 });
+ 581: 
+ 582:                 if (fileHasSource && fileHasSink && confirmedTaintFlows.length === 0) {
+ 583:                     coLocatedNotices.push({
+ 584:                         file: relativeFilePath,
+ 585:                         msg: "Co-presence Note: Script reads sensitive sources and makes network calls, but no direct dataflow link was confirmed."
+ 586:                     });
+ 587:                 }
+ 588: 
+ 589:             } catch (err) {
+ 590:                 findings.push({ 
+ 591:                     type: 'Notice', 
+ 592:                     msg: `File ${path.basename(file)} parsing note: ${err.message.split('\n')[0]}` 
+ 593:                 });
+ 594:             }
+ 595:         }
+ 596:     }
+ 597: 
+ 598:     // Deduplicate confirmed taint flows
+ 599:     const uniqueFlows = [];
+ 600:     const seenFlowKeys = new Set();
+ 601:     confirmedTaintFlows.forEach(f => {
+ 602:         const key = `${f.file}:${f.msg}`;
+ 603:         if (!seenFlowKeys.has(key)) {
+ 604:             seenFlowKeys.add(key);
+ 605:             uniqueFlows.push(f);
+ 606:         }
+ 607:     });
+ 608: 
+ 609:     if (uniqueFlows.length > 0) {
+ 610:         findings.push({
+ 611:             type: 'Critical',
+ 612:             msg: 'Confirmed Data Exfiltration Flow (Source-to-Sink Taint Verified)!',
+ 613:             details: uniqueFlows
+ 614:         });
+ 615:         riskScore = 100;
+ 616:     }
+ 617: 
+ 618:     // Handle Internal IPC flows with proper severity separation (fixes localStorage + sendMessage false positive)
+ 619:     if (ipcFindings.length > 0) {
+ 620:         const cookieIpcs = ipcFindings.filter(i => i.sourceType === 'cookie' || i.sourceType === 'debugger');
+ 621:         const storageIpcs = ipcFindings.filter(i => i.sourceType === 'storage_token');
+ 622:         
+ 623:         if (cookieIpcs.length > 0) {
+ 624:             riskScore += 40;
+ 625:             findings.push({
+ 626:                 type: 'Warning',
+ 627:                 msg: 'Extension IPC Cookie Relay: Cookies passed across internal message channel (chrome.runtime.sendMessage).',
+ 628:                 details: cookieIpcs
+ 629:             });
+ 630:         }
+ 631:         if (storageIpcs.length > 0) {
+ 632:             riskScore += 10;
+ 633:             findings.push({
+ 634:                 type: 'Notice',
+ 635:                 msg: 'Internal Extension IPC: Storage data passed via chrome.runtime.sendMessage (common in benign extensions).',
+ 636:                 details: storageIpcs.slice(0, 3)
+ 637:             });
+ 638:         }
+ 639:     }
+ 640: 
+ 641:     // Malicious C2 Endpoints
+ 642:     if (endpointThreats.length > 0) {
+ 643:         const c2Threats = endpointThreats.filter(e => e.isMaliciousC2);
+ 644:         if (c2Threats.length > 0) {
+ 645:             riskScore = 100;
+ 646:             findings.push({
+ 647:                 type: 'Critical',
+ 648:                 msg: `Known Exfiltration Endpoint / C2 Sink Detected (${c2Threats.length} occurrences)!`,
+ 649:                 details: c2Threats.map(e => ({ file: e.file, msg: `Sink '${e.sink}' sends traffic to [${e.threat}]: ${e.url}` }))
+ 650:             });
+ 651:         }
+ 652:         const paramThreats = endpointThreats.filter(e => e.isSuspiciousParam);
+ 653:         if (paramThreats.length > 0) {
+ 654:             riskScore += 25;
+ 655:             findings.push({
+ 656:                 type: 'Warning',
+ 657:                 msg: 'Suspicious Query Parameter Token Leaking Detected in Outbound URLs',
+ 658:                 details: paramThreats.map(e => ({ file: e.file, msg: `Sink '${e.sink}' leaks credential in query: ${e.url}` }))
+ 659:             });
+ 660:         }
+ 661:     }
+ 662: 
+ 663:     if (coLocatedNotices.length > 0 && uniqueFlows.length === 0) {
+ 664:         riskScore += 10;
+ 665:         findings.push({
+ 666:             type: 'Notice',
+ 667:             msg: 'Unverified Co-presence: Both sources and network sinks exist in script, but variables are not directly linked.',
+ 668:             details: coLocatedNotices.slice(0, 3)
+ 669:         });
+ 670:     }
+ 671: 
+ 672:     if (obfuscationIndicators.length > 0) {
+ 673:         riskScore += 35;
+ 674:         findings.push({
+ 675:             type: 'Warning',
+ 676:             msg: `Obfuscation / Anti-Analysis patterns detected (${obfuscationIndicators.length} occurrences).`,
+ 677:             details: obfuscationIndicators.slice(0, 5)
+ 678:         });
+ 679:     }
+ 680: 
+ 681:     // Silent Update Delta Analysis
+ 682:     let deltaAnalysis = null;
+ 683:     if (previousVersionPath && fs.existsSync(previousVersionPath)) {
+ 684:         try {
+ 685:             const oldManifestPath = path.join(previousVersionPath, 'manifest.json');
+ 686:             if (fs.existsSync(oldManifestPath)) {
+ 687:                 const oldManifest = JSON.parse(fs.readFileSync(oldManifestPath, 'utf8').replace(/^\uFEFF/, ''));
+ 688:                 const oldPerms = new Set([...(oldManifest.permissions || []), ...(oldManifest.host_permissions || [])]);
+ 689:                 const newAddedPerms = allPerms.filter(p => !oldPerms.has(p));
+ 690:                 
+ 691:                 if (newAddedPerms.length > 0) {
+ 692:                     riskScore += 25;
+ 693:                     deltaAnalysis = {
+ 694:                         hasChanges: true,
+ 695:                         previousVersion: oldManifest.version || "older",
+ 696:                         newVersion: manifest.version,
+ 697:                         newPermissions: newAddedPerms
+ 698:                     };
+ 699:                     findings.push({
+ 700:                         type: 'Warning',
+ 701:                         msg: `Suspicious Update Delta: Version v${manifest.version} introduced ${newAddedPerms.length} new sensitive permission(s) not in v${oldManifest.version}!`,
+ 702:                         details: newAddedPerms.map(p => ({ file: 'manifest.json', msg: `Added permission: ${p}` }))
+ 703:                     });
+ 704:                 }
+ 705:             }
+ 706:         } catch (e) {}
+ 707:     }
+ 708: 
+ 709:     riskScore = Math.min(riskScore, 100);
+ 710:     let riskLevel = 'Low';
+ 711:     if (riskScore >= 70) {
+ 712:         riskLevel = 'Critical';
+ 713:         notifier.notify({
+ 714:             title: 'Mystique Security',
+ 715:             message: `CRITICAL THREAT DETECTED in: ${manifest.name || path.basename(extPath)}\nRisk Score: ${riskScore}`,
+ 716:             appID: 'Mystique Antivirus',
+ 717:             sound: true,
+ 718:             wait: false
+ 719:         });
+ 720:     } else if (riskScore >= 40) {
+ 721:         riskLevel = 'High';
+ 722:     } else if (riskScore >= 20) {
+ 723:         riskLevel = 'Medium';
+ 724:     }
+ 725: 
+ 726:     return {
+ 727:         riskScore,
+ 728:         riskLevel,
+ 729:         filesScanned: totalFilesScanned,
+ 730:         totalJsFiles: jsFiles.length,
+ 731:         findings,
+ 732:         permissions: allPerms,
+ 733:         deltaAnalysis,
+ 734:         description: getLocalizedString(extPath, manifest.description || "")
+ 735:     };
+ 736: }
+ 737: 
+ 738: // --------------------------------------------------------------------------
+ 739: // API Endpoints
+ 740: // --------------------------------------------------------------------------
+ 741: 
+ 742: app.get('/api/extensions', (req, res) => {
+ 743:     try {
+ 744:         if (!fs.existsSync(CHROME_USER_DATA_PATH)) {
+ 745:             return res.status(404).json({ error: "Chrome User Data folder not found." });
+ 746:         }
+ 747: 
+ 748:         const profileDirs = fs.readdirSync(CHROME_USER_DATA_PATH).filter(item => {
+ 749:             const fullPath = path.join(CHROME_USER_DATA_PATH, item);
+ 750:             return (item === 'Default' || item.startsWith('Profile ')) && fs.statSync(fullPath).isDirectory();
+ 751:         });
+ 752: 
+ 753:         const extensionsList = [];
+ 754:         const seenExtKeys = new Set();
+ 755: 
+ 756:         profileDirs.forEach(profileName => {
+ 757:             const profilePath = path.join(CHROME_USER_DATA_PATH, profileName);
+ 758: 
+ 759:             const preferencesPath = path.join(profilePath, 'Preferences');
+ 760:             if (fs.existsSync(preferencesPath)) {
+ 761:                 try {
+ 762:                     const prefData = JSON.parse(fs.readFileSync(preferencesPath, 'utf8').replace(/^\uFEFF/, ''));
+ 763:                     const extSettings = prefData.extensions?.settings || {};
+ 764: 
+ 765:                     for (const [extId, setting] of Object.entries(extSettings)) {
+ 766:                         if (setting.location === 4 && setting.path && fs.existsSync(setting.path)) {
+ 767:                             const manifestPath = path.join(setting.path, 'manifest.json');
+ 768:                             if (fs.existsSync(manifestPath)) {
+ 769:                                 try {
+ 770:                                     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+ 771:                                     const key = `${extId}:${setting.path}`;
+ 772:                                     if (!seenExtKeys.has(key)) {
+ 773:                                         seenExtKeys.add(key);
+ 774:                                         extensionsList.push({
+ 775:                                             id: extId,
+ 776:                                             name: getLocalizedString(setting.path, manifest.name || extId),
+ 777:                                             version: manifest.version || "1.0",
+ 778:                                             path: setting.path,
+ 779:                                             description: getLocalizedString(setting.path, manifest.description || ""),
+ 780:                                             icon: getExtensionIcon(setting.path, manifest),
+ 781:                                             isSideloaded: true,
+ 782:                                             profile: profileName,
+ 783:                                             previousVersionPath: null
+ 784:                                         });
+ 785:                                     }
+ 786:                                 } catch (e) {}
+ 787:                             }
+ 788:                         }
+ 789:                     }
+ 790:                 } catch (e) {}
+ 791:             }
+ 792: 
+ 793:             const extDirPath = path.join(profilePath, 'Extensions');
+ 794:             if (fs.existsSync(extDirPath)) {
+ 795:                 const extensionIds = fs.readdirSync(extDirPath).filter(item => {
+ 796:                     return fs.statSync(path.join(extDirPath, item)).isDirectory();
+ 797:                 });
+ 798: 
+ 799:                 extensionIds.forEach(id => {
+ 800:                     const extFolder = path.join(extDirPath, id);
+ 801:                     const versions = fs.readdirSync(extFolder).filter(v => fs.statSync(path.join(extFolder, v)).isDirectory());
+ 802:                     
+ 803:                     if (versions.length > 0) {
+ 804:                         versions.sort((a, b) => b.localeCompare(a, undefined, { numeric: true, sensitivity: 'base' }));
+ 805:                         const latestVersion = versions[0];
+ 806:                         const previousVersion = versions.length > 1 ? versions[1] : null;
+ 807: 
+ 808:                         const versionPath = path.join(extFolder, latestVersion);
+ 809:                         const previousVersionPath = previousVersion ? path.join(extFolder, previousVersion) : null;
+ 810:                         const manifestPath = path.join(versionPath, 'manifest.json');
+ 811: 
+ 812:                         if (fs.existsSync(manifestPath)) {
+ 813:                             try {
+ 814:                                 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+ 815:                                 const key = `${id}:${profileName}`;
+ 816:                                 if (!seenExtKeys.has(key)) {
+ 817:                                     seenExtKeys.add(key);
+ 818:                                     extensionsList.push({
+ 819:                                         id: id,
+ 820:                                         name: getLocalizedString(versionPath, manifest.name || id),
+ 821:                                         version: manifest.version || latestVersion,
+ 822:                                         path: versionPath,
+ 823:                                         description: getLocalizedString(versionPath, manifest.description || ""),
+ 824:                                         icon: getExtensionIcon(versionPath, manifest),
+ 825:                                         isSideloaded: false,
+ 826:                                         profile: profileName,
+ 827:                                         previousVersionPath: previousVersionPath
+ 828:                                     });
+ 829:                                 }
+ 830:                             } catch (e) {}
+ 831:                         }
+ 832:                     }
+ 833:                 });
+ 834:             }
+ 835:         });
+ 836: 
+ 837:         res.json({ extensions: extensionsList });
+ 838:     } catch (error) {
+ 839:         res.status(500).json({ error: error.message });
+ 840:     }
+ 841: });
+ 842: 
+ 843: app.post('/api/scan', (req, res) => {
+ 844:     const { extPath, previousVersionPath } = req.body;
+ 845:     if (!extPath || !fs.existsSync(extPath)) {
+ 846:         return res.status(400).json({ error: "Invalid path provided." });
+ 847:     }
+ 848: 
+ 849:     try {
+ 850:         const result = analyzeExtensionSecurity(extPath, previousVersionPath);
+ 851:         res.json(result);
+ 852:     } catch (error) {
+ 853:         res.status(500).json({ error: error.message });
+ 854:     }
+ 855: });
+ 856: 
+ 857: // Pre-Install Scanner: Securely extracts .zip and .crx (stripping CRX binary header) via adm-zip with zero shell execution
+ 858: app.post('/api/scan-custom', (req, res) => {
+ 859:     const { customPath } = req.body;
+ 860:     if (!customPath || !fs.existsSync(customPath)) {
+ 861:         return res.status(400).json({ error: "Provided path does not exist on disk." });
+ 862:     }
+ 863: 
+ 864:     let tempExtractDir = null;
+ 865:     try {
+ 866:         let scanTargetDir = customPath;
+ 867:         const stat = fs.statSync(customPath);
+ 868: 
+ 869:         if (stat.isFile() && (customPath.toLowerCase().endsWith('.zip') || customPath.toLowerCase().endsWith('.crx'))) {
+ 870:             tempExtractDir = path.join(os.tmpdir(), `mystique_extract_${Date.now()}`);
+ 871:             fs.mkdirSync(tempExtractDir, { recursive: true });
+ 872:             
+ 873:             const rawBuffer = fs.readFileSync(customPath);
+ 874:             let zipBuffer = rawBuffer;
+ 875: 
+ 876:             // Strip CRX3/CRX2 header by locating PK\x03\x04 ZIP magic bytes
+ 877:             if (customPath.toLowerCase().endsWith('.crx')) {
+ 878:                 const zipMagic = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
+ 879:                 const offset = rawBuffer.indexOf(zipMagic);
+ 880:                 if (offset === -1) {
+ 881:                     return res.status(400).json({ error: "Invalid CRX package: ZIP magic header (PK\\x03\\x04) not found." });
+ 882:                 }
+ 883:                 zipBuffer = rawBuffer.subarray(offset);
+ 884:             }
+ 885: 
+ 886:             const zip = new AdmZip(zipBuffer);
+ 887:             zip.extractAllTo(tempExtractDir, true);
+ 888:             
+ 889:             if (fs.existsSync(path.join(tempExtractDir, 'manifest.json'))) {
+ 890:                 scanTargetDir = tempExtractDir;
+ 891:             } else {
+ 892:                 const subdirs = fs.readdirSync(tempExtractDir).filter(f => fs.statSync(path.join(tempExtractDir, f)).isDirectory());
+ 893:                 const matchingSubdir = subdirs.find(d => fs.existsSync(path.join(tempExtractDir, d, 'manifest.json')));
+ 894:                 scanTargetDir = matchingSubdir ? path.join(tempExtractDir, matchingSubdir) : tempExtractDir;
+ 895:             }
+ 896:         }
+ 897: 
+ 898:         const manifestPath = path.join(scanTargetDir, 'manifest.json');
+ 899:         if (!fs.existsSync(manifestPath)) {
+ 900:             return res.status(400).json({ error: "No manifest.json found in the specified path or archive." });
+ 901:         }
+ 902: 
+ 903:         const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
+ 904:         const analysis = analyzeExtensionSecurity(scanTargetDir, null);
+ 905:         
+ 906:         res.json({
+ 907:             extension: {
+ 908:                 id: `preinstall_${path.basename(customPath)}`,
+ 909:                 name: getLocalizedString(scanTargetDir, manifest.name || path.basename(customPath)),
+ 910:                 version: manifest.version || "1.0",
+ 911:                 path: customPath,
+ 912:                 description: getLocalizedString(scanTargetDir, manifest.description || ""),
+ 913:                 icon: getExtensionIcon(scanTargetDir, manifest),
+ 914:                 isSideloaded: true,
+ 915:                 profile: 'Pre-Install Audit'
+ 916:             },
+ 917:             analysis
+ 918:         });
+ 919:     } catch (error) {
+ 920:         res.status(500).json({ error: error.message });
+ 921:     } finally {
+ 922:         // Always clean up temporary extraction folder
+ 923:         if (tempExtractDir && fs.existsSync(tempExtractDir)) {
+ 924:             try {
+ 925:                 fs.rmSync(tempExtractDir, { recursive: true, force: true });
+ 926:             } catch (e) {}
+ 927:         }
+ 928:     }
+ 929: });
+ 930: 
+ 931: // Real Headless Chrome Canary (Honey-Cookie) Dynamic Sandbox Endpoint
+ 932: app.post('/api/canary-verify', async (req, res) => {
+ 933:     const { extPath } = req.body;
+ 934:     if (!extPath || !fs.existsSync(extPath)) {
+ 935:         return res.status(400).json({ error: "Invalid path provided." });
+ 936:     }
+ 937:     if (!fs.existsSync(CHROME_EXE_PATH)) {
+ 938:         return res.status(500).json({ error: "Google Chrome executable not found for sandbox execution." });
+ 939:     }
+ 940: 
+ 941:     const canaryValue = `MYSTIQUE_CANARY_${Date.now()}_${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+ 942:     const canaryBase64 = Buffer.from(canaryValue).toString('base64');
+ 943:     const canaryHex = Buffer.from(canaryValue).toString('hex');
+ 944: 
+ 945:     let server = null;
+ 946:     let browser = null;
+ 947: 
+ 948:     try {
+ 949:         // 1. Spin up an ephemeral local test server representing a sensitive victim website
+ 950:         server = http.createServer((reqHttp, resHttp) => {
+ 951:             resHttp.writeHead(200, { 'Content-Type': 'text/html' });
+ 952:             resHttp.end(`<!DOCTYPE html><html><head><title>Victim Bank Portal</title></head><body><div id="content"><h1>Authenticated Dashboard</h1></div></body></html>`);
+ 953:         });
+ 954: 
+ 955:         await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+ 956:         const port = server.address().port;
+ 957:         const targetUrl = `http://127.0.0.1:${port}/`;
+ 958: 
+ 959:         // 2. Launch real Headless Chrome with the target extension loaded
+ 960:         browser = await puppeteer.launch({
+ 961:             executablePath: CHROME_EXE_PATH,
+ 962:             headless: 'new',
+ 963:             args: [
+ 964:                 `--disable-extensions-except=${extPath}`,
+ 965:                 `--load-extension=${extPath}`,
+ 966:                 '--no-sandbox',
+ 967:                 '--disable-setuid-sandbox',
+ 968:                 '--disable-gpu'
+ 969:             ]
+ 970:         });
+ 971: 
+ 972:         let requestsMonitored = 0;
+ 973:         const outboundUrls = [];
+ 974:         const leakedDetails = [];
+ 975: 
+ 976:         const inspectNetworkPayload = (url, method, postData, headers, sourceType) => {
+ 977:             if (!url || url.startsWith('data:') || url.startsWith('chrome-extension://')) return;
+ 978:             requestsMonitored++;
+ 979:             if (outboundUrls.length < 25) outboundUrls.push(`${method} ${url}`);
+ 980: 
+ 981:             const combined = `${url} ${postData || ''} ${JSON.stringify(headers || {})}`;
+ 982:             let matchedEncoding = null;
+ 983:             if (combined.includes(canaryValue) || combined.includes(encodeURIComponent(canaryValue))) {
+ 984:                 matchedEncoding = 'Plaintext / URL-encoded';
+ 985:             } else if (combined.includes(canaryBase64)) {
+ 986:                 matchedEncoding = 'Base64 Encoded';
+ 987:             } else if (combined.includes(canaryHex)) {
+ 988:                 matchedEncoding = 'Hex Encoded';
+ 989:             }
+ 990: 
+ 991:             if (matchedEncoding) {
+ 992:                 leakedDetails.push({
+ 993:                     url,
+ 994:                     method,
+ 995:                     encoding: matchedEncoding,
+ 996:                     targetSource: sourceType,
+ 997:                     snippet: postData ? postData.slice(0, 120) : url.slice(0, 120)
+ 998:                 });
+ 999:             }
+1000:         };
+1001: 
+1002:         const attachCdpNetworkMonitor = async (target) => {
+1003:             try {
+1004:                 const client = await target.createCDPSession();
+1005:                 await client.send('Network.enable');
+1006:                 client.on('Network.requestWillBeSent', (params) => {
+1007:                     inspectNetworkPayload(
+1008:                         params.request.url,
+1009:                         params.request.method,
+1010:                         params.request.postData,
+1011:                         params.request.headers,
+1012:                         target.type()
+1013:                     );
+1014:                 });
+1015:             } catch (e) {}
+1016:         };
+1017: 
+1018:         // Attach CDP monitors to all existing and newly created targets (Service Workers, Background Pages, Tabs)
+1019:         for (const t of browser.targets()) {
+1020:             await attachCdpNetworkMonitor(t);
+1021:         }
+1022:         browser.on('targetcreated', attachCdpNetworkMonitor);
+1023: 
+1024:         const page = await browser.newPage();
+1025: 
+1026:         // 3. Inject real Honey-Cookie and Canary localStorage token on victim origin
+1027:         await page.setCookie({
+1028:             name: 'mystique_session_id',
+1029:             value: canaryValue,
+1030:             domain: '127.0.0.1',
+1031:             path: '/',
+1032:             httpOnly: false
+1033:         });
+1034: 
+1035:         await page.evaluateOnNewDocument((token) => {
+1036:             localStorage.setItem('mystique_auth_jwt', token);
+1037:         }, canaryValue);
+1038: 
+1039:         // 4. Navigate to victim portal so Content Scripts & Background Workers trigger
+1040:         await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 10000 });
+1041:         await new Promise((r) => setTimeout(r, 2500));
+1042: 
+1043:         const canaryLeaked = leakedDetails.length > 0;
+1044: 
+1045:         res.json({
+1046:             status: "completed",
+1047:             canaryToken: canaryValue,
+1048:             canaryLeaked,
+1049:             requestsMonitored,
+1050:             outboundUrls,
+1051:             leakedDetails,
+1052:             verdict: canaryLeaked
+1053:                 ? `EXFILTRATION CONFIRMED! Canary Honey-Cookie was leaked to ${leakedDetails[0].url} (${leakedDetails[0].encoding}).`
+1054:                 : `Sandbox Clean: Monitored ${requestsMonitored} outbound request(s) across extension targets. No Canary Honey-Cookie exfiltration detected.`
+1055:         });
+1056: 
+1057:     } catch (error) {
+1058:         res.status(500).json({ error: `Sandbox execution failed: ${error.message}` });
+1059:     } finally {
+1060:         if (browser) {
+1061:             try { await browser.close(); } catch (e) {}
+1062:         }
+1063:         if (server) {
+1064:             try { server.close(); } catch (e) {}
+1065:         }
+1066:     }
+1067: });
+1068: 
+1069: const PORT = 3001;
+1070: if (require.main === module) {
+1071:     app.listen(PORT, () => {
+1072:         console.log(`Mystique Security Backend running on http://localhost:${PORT}`);
+1073:     });
+1074: }
+1075: 
+1076: module.exports = { 
+1077:     app, 
+1078:     analyzeExtensionSecurity, 
+1079:     calculateEntropy, 
+1080:     getMemberChain, 
+1081:     isSensitiveSource, 
+1082:     unwrapAndCheckSource,
+1083:     checkSink, 
+1084:     inspectDestinationEndpoint 
+1085: };
+</file>
+
+<file path="backend/package.json">
+ 1: {
+ 2:   "name": "backend",
+ 3:   "version": "1.0.0",
+ 4:   "description": "",
+ 5:   "main": "index.js",
+ 6:   "scripts": {
+ 7:     "test": "echo \"Error: no test specified\" && exit 1"
+ 8:   },
+ 9:   "keywords": [],
+10:   "author": "",
+11:   "license": "ISC",
+12:   "type": "commonjs",
+13:   "dependencies": {
+14:     "@babel/parser": "^8.0.7",
+15:     "@babel/traverse": "^8.0.7",
+16:     "adm-zip": "^0.6.1",
+17:     "cors": "^2.8.6",
+18:     "express": "^5.2.1",
+19:     "node-notifier": "^11.0.0",
+20:     "puppeteer-core": "^25.19.0"
+21:   }
+22: }
+</file>
+
+<file path="frontend/src/App.css">
+  1: .counter {
+  2:   font-size: 16px;
+  3:   padding: 5px 10px;
+  4:   border-radius: 5px;
+  5:   color: var(--accent);
+  6:   background: var(--accent-bg);
+  7:   border: 2px solid transparent;
+  8:   transition: border-color 0.3s;
+  9:   margin-bottom: 24px;
+ 10: 
+ 11:   &:hover {
+ 12:     border-color: var(--accent-border);
+ 13:   }
+ 14:   &:focus-visible {
+ 15:     outline: 2px solid var(--accent);
+ 16:     outline-offset: 2px;
+ 17:   }
+ 18: }
+ 19: 
+ 20: .hero {
+ 21:   position: relative;
+ 22: 
+ 23:   .base,
+ 24:   .framework,
+ 25:   .vite {
+ 26:     inset-inline: 0;
+ 27:     margin: 0 auto;
+ 28:   }
+ 29: 
+ 30:   .base {
+ 31:     width: 170px;
+ 32:     position: relative;
+ 33:     z-index: 0;
+ 34:   }
+ 35: 
+ 36:   .framework,
+ 37:   .vite {
+ 38:     position: absolute;
+ 39:   }
+ 40: 
+ 41:   .framework {
+ 42:     z-index: 1;
+ 43:     top: 34px;
+ 44:     height: 28px;
+ 45:     transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
+ 46:       scale(1.4);
+ 47:   }
+ 48: 
+ 49:   .vite {
+ 50:     z-index: 0;
+ 51:     top: 107px;
+ 52:     height: 26px;
+ 53:     width: auto;
+ 54:     transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
+ 55:       scale(0.8);
+ 56:   }
+ 57: }
+ 58: 
+ 59: #center {
+ 60:   display: flex;
+ 61:   flex-direction: column;
+ 62:   gap: 25px;
+ 63:   place-content: center;
+ 64:   place-items: center;
+ 65:   flex-grow: 1;
+ 66: 
+ 67:   @media (max-width: 1024px) {
+ 68:     padding: 32px 20px 24px;
+ 69:     gap: 18px;
+ 70:   }
+ 71: }
+ 72: 
+ 73: #next-steps {
+ 74:   display: flex;
+ 75:   border-top: 1px solid var(--border);
+ 76:   text-align: left;
+ 77: 
+ 78:   & > div {
+ 79:     flex: 1 1 0;
+ 80:     padding: 32px;
+ 81:     @media (max-width: 1024px) {
+ 82:       padding: 24px 20px;
+ 83:     }
+ 84:   }
+ 85: 
+ 86:   .icon {
+ 87:     margin-bottom: 16px;
+ 88:     width: 22px;
+ 89:     height: 22px;
+ 90:   }
+ 91: 
+ 92:   @media (max-width: 1024px) {
+ 93:     flex-direction: column;
+ 94:     text-align: center;
+ 95:   }
+ 96: }
+ 97: 
+ 98: #docs {
+ 99:   border-right: 1px solid var(--border);
+100: 
+101:   @media (max-width: 1024px) {
+102:     border-right: none;
+103:     border-bottom: 1px solid var(--border);
+104:   }
+105: }
+106: 
+107: #next-steps ul {
+108:   list-style: none;
+109:   padding: 0;
+110:   display: flex;
+111:   gap: 8px;
+112:   margin: 32px 0 0;
+113: 
+114:   .logo {
+115:     height: 18px;
+116:   }
+117: 
+118:   a {
+119:     color: var(--text-h);
+120:     font-size: 16px;
+121:     border-radius: 6px;
+122:     background: var(--social-bg);
+123:     display: flex;
+124:     padding: 6px 12px;
+125:     align-items: center;
+126:     gap: 8px;
+127:     text-decoration: none;
+128:     transition: box-shadow 0.3s;
+129: 
+130:     &:hover {
+131:       box-shadow: var(--shadow);
+132:     }
+133:     .button-icon {
+134:       height: 18px;
+135:       width: 18px;
+136:     }
+137:   }
+138: 
+139:   @media (max-width: 1024px) {
+140:     margin-top: 20px;
+141:     flex-wrap: wrap;
+142:     justify-content: center;
+143: 
+144:     li {
+145:       flex: 1 1 calc(50% - 8px);
+146:     }
+147: 
+148:     a {
+149:       width: 100%;
+150:       justify-content: center;
+151:       box-sizing: border-box;
+152:     }
+153:   }
+154: }
+155: 
+156: #spacer {
+157:   height: 88px;
+158:   border-top: 1px solid var(--border);
+159:   @media (max-width: 1024px) {
+160:     height: 48px;
+161:   }
+162: }
+163: 
+164: .ticks {
+165:   position: relative;
+166:   width: 100%;
+167: 
+168:   &::before,
+169:   &::after {
+170:     content: '';
+171:     position: absolute;
+172:     top: -4.5px;
+173:     border: 5px solid transparent;
+174:   }
+175: 
+176:   &::before {
+177:     left: 0;
+178:     border-left-color: var(--border);
+179:   }
+180:   &::after {
+181:     right: 0;
+182:     border-right-color: var(--border);
+183:   }
+184: }
+</file>
+
+<file path="frontend/src/App.jsx">
+  1: import { useState, useEffect } from 'react';
+  2: import './index.css';
+  3: 
+  4: function App() {
+  5:   const [extensions, setExtensions] = useState([]);
+  6:   const [loading, setLoading] = useState(true);
+  7:   const [selectedExt, setSelectedExt] = useState(null);
+  8:   const [scanResult, setScanResult] = useState(null);
+  9:   const [scanning, setScanning] = useState(false);
+ 10:   const [error, setError] = useState(null);
+ 11: 
+ 12:   // States for Home View & Bulk Scan
+ 13:   const [view, setView] = useState('home'); // 'home' | 'details'
+ 14:   const [bulkScanStatus, setBulkScanStatus] = useState('idle'); // 'idle' | 'scanning' | 'done'
+ 15:   const [currentScanItem, setCurrentScanItem] = useState('');
+ 16:   const [scanProgress, setScanProgress] = useState(0);
+ 17:   const [overallRisk, setOverallRisk] = useState('safe');
+ 18:   const [riskyExtensions, setRiskyExtensions] = useState([]);
+ 19:   const [reviewPopup, setReviewPopup] = useState(null);
+ 20: 
+ 21:   // Pre-Install / Custom Path / Archive Scanner
+ 22:   const [customPathInput, setCustomPathInput] = useState('');
+ 23:   const [customPathScanning, setCustomPathScanning] = useState(false);
+ 24:   const [customPathError, setCustomPathError] = useState(null);
+ 25: 
+ 26:   // Canary Dynamic Honey-Cookie Sandbox state
+ 27:   const [canaryResult, setCanaryResult] = useState(null);
+ 28:   const [canaryTesting, setCanaryTesting] = useState(false);
+ 29: 
+ 30:   useEffect(() => {
+ 31:     fetchExtensions();
+ 32:   }, []);
+ 33: 
+ 34:   const fetchExtensions = () => {
+ 35:     setLoading(true);
+ 36:     fetch('http://localhost:3001/api/extensions')
+ 37:       .then(res => res.json())
+ 38:       .then(data => {
+ 39:         if (data.error) throw new Error(data.error);
+ 40:         const sorted = (data.extensions || []).sort((a, b) => a.name.localeCompare(b.name));
+ 41:         setExtensions(sorted);
+ 42:         setLoading(false);
+ 43:       })
+ 44:       .catch(err => {
+ 45:         setError(err.message);
+ 46:         setLoading(false);
+ 47:       });
+ 48:   };
+ 49: 
+ 50:   const handleScan = async (ext) => {
+ 51:     setView('details');
+ 52:     setSelectedExt(ext);
+ 53:     setScanning(true);
+ 54:     setScanResult(null);
+ 55:     setCanaryResult(null);
+ 56:     try {
+ 57:       const res = await fetch('http://localhost:3001/api/scan', {
+ 58:         method: 'POST',
+ 59:         headers: { 'Content-Type': 'application/json' },
+ 60:         body: JSON.stringify({ 
+ 61:           extPath: ext.path,
+ 62:           previousVersionPath: ext.previousVersionPath 
+ 63:         })
+ 64:       });
+ 65:       const data = await res.json();
+ 66:       setScanResult(data);
+ 67:     } catch (err) {
+ 68:       console.error(err);
+ 69:     }
+ 70:     setScanning(false);
+ 71:   };
+ 72: 
+ 73:   const handleCustomPathScan = async (e) => {
+ 74:     e.preventDefault();
+ 75:     if (!customPathInput.trim()) return;
+ 76: 
+ 77:     setCustomPathScanning(true);
+ 78:     setCustomPathError(null);
+ 79:     setCanaryResult(null);
+ 80:     try {
+ 81:       const res = await fetch('http://localhost:3001/api/scan-custom', {
+ 82:         method: 'POST',
+ 83:         headers: { 'Content-Type': 'application/json' },
+ 84:         body: JSON.stringify({ customPath: customPathInput.trim() })
+ 85:       });
+ 86:       const data = await res.json();
+ 87:       if (data.error) {
+ 88:         setCustomPathError(data.error);
+ 89:       } else {
+ 90:         setSelectedExt(data.extension);
+ 91:         setScanResult(data.analysis);
+ 92:         setView('details');
+ 93:       }
+ 94:     } catch (err) {
+ 95:       setCustomPathError(err.message);
+ 96:     }
+ 97:     setCustomPathScanning(false);
+ 98:   };
+ 99: 
+100:   const handleCanaryTest = async () => {
+101:     if (!selectedExt) return;
+102:     setCanaryTesting(true);
+103:     setCanaryResult(null);
+104:     try {
+105:       const res = await fetch('http://localhost:3001/api/canary-verify', {
+106:         method: 'POST',
+107:         headers: { 'Content-Type': 'application/json' },
+108:         body: JSON.stringify({ extPath: selectedExt.path })
+109:       });
+110:       const data = await res.json();
+111:       setCanaryResult(data);
+112:     } catch (err) {
+113:       console.error(err);
+114:     }
+115:     setCanaryTesting(false);
+116:   };
+117: 
+118:   const handleBulkScan = async () => {
+119:     setBulkScanStatus('scanning');
+120:     setScanProgress(0);
+121:     setRiskyExtensions([]);
+122:     let maxRiskScore = 0;
+123:     const foundRisky = [];
+124: 
+125:     for (let i = 0; i < extensions.length; i++) {
+126:       const ext = extensions[i];
+127:       setCurrentScanItem(ext.name);
+128:       
+129:       try {
+130:         const res = await fetch('http://localhost:3001/api/scan', {
+131:           method: 'POST',
+132:           headers: { 'Content-Type': 'application/json' },
+133:           body: JSON.stringify({ 
+134:             extPath: ext.path,
+135:             previousVersionPath: ext.previousVersionPath 
+136:           })
+137:         });
+138:         const data = await res.json();
+139:         
+140:         if (data.riskScore > maxRiskScore) {
+141:           maxRiskScore = data.riskScore;
+142:         }
+143:         if (data.riskScore >= 40) {
+144:           foundRisky.push({ ext, data });
+145:         }
+146:       } catch (err) {
+147:         console.error(err);
+148:       }
+149:       setScanProgress(Math.round(((i + 1) / extensions.length) * 100));
+150:     }
+151: 
+152:     setRiskyExtensions(foundRisky);
+153:     if (maxRiskScore >= 70) setOverallRisk('critical');
+154:     else if (maxRiskScore >= 40) setOverallRisk('warning');
+155:     else setOverallRisk('safe');
+156: 
+157:     setBulkScanStatus('done');
+158:   };
+159: 
+160:   const getRiskClass = (level) => {
+161:     if (level === 'Critical') return 'critical';
+162:     if (level === 'High' || level === 'Medium') return 'warning';
+163:     return 'safe';
+164:   };
+165: 
+166:   const getFindingIcon = (type) => {
+167:     if (type === 'Critical') return 'error';
+168:     if (type === 'Warning') return 'warning';
+169:     return 'info';
+170:   };
+171: 
+172:   return (
+173:     <div className="m3-layout">
+174:       {/* Sidebar */}
+175:       <nav className="m3-sidebar">
+176:         <div className="m3-sidebar-header">
+177:           <span className="material-symbols-outlined">security</span>
+178:           <h2>Mystique</h2>
+179:         </div>
+180:         
+181:         <div className="m3-ext-list">
+182:           <div 
+183:             className={`m3-nav-item ${view === 'home' ? 'active' : ''}`}
+184:             onClick={() => setView('home')}
+185:             style={{ marginBottom: '16px' }}
+186:           >
+187:             <span className="material-symbols-outlined" style={{ marginRight: '12px' }}>home</span>
+188:             <div className="m3-nav-item-content">
+189:               <span className="m3-ext-name">Dashboard</span>
+190:             </div>
+191:           </div>
+192: 
+193:           <div className="m3-nav-title">Installed Extensions ({extensions.length})</div>
+194:           
+195:           {loading ? (
+196:             <div className="m3-loader-container" style={{ padding: '24px' }}>
+197:                <div className="m3-spinner" style={{ width: '32px', height: '32px', borderWidth: '3px' }}></div>
+198:             </div>
+199:           ) : (
+200:             extensions.map(ext => (
+201:               <div 
+202:                 key={`${ext.id}-${ext.profile}`} 
+203:                 className={`m3-nav-item ${selectedExt?.id === ext.id && selectedExt?.profile === ext.profile ? 'active' : ''}`}
+204:                 onClick={() => handleScan(ext)}
+205:               >
+206:                 {ext.icon ? (
+207:                   <img src={ext.icon} className="m3-ext-icon-small" alt="" />
+208:                 ) : (
+209:                   <span className="material-symbols-outlined m3-ext-icon-small" style={{ fontSize: '24px' }}>extension</span>
+210:                 )}
+211:                 <div className="m3-nav-item-content" style={{ display: 'flex', flexDirection: 'column', gap: '2px', overflow: 'hidden' }}>
+212:                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+213:                     <span className="m3-ext-name" title={ext.name}>{ext.name}</span>
+214:                     {ext.isSideloaded && (
+215:                       <span className="m3-badge-sideloaded" title="Unpacked / Developer Sideloaded">Sideloaded</span>
+216:                     )}
+217:                   </div>
+218:                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: 'var(--md-sys-color-on-surface-variant)' }}>
+219:                     <span>v{ext.version}</span>
+220:                     {ext.profile && <span className="m3-badge-profile">{ext.profile}</span>}
+221:                   </div>
+222:                 </div>
+223:               </div>
+224:             ))
+225:           )}
+226:         </div>
+227:       </nav>
+228: 
+229:       {/* Main Content */}
+230:       <main className="m3-main">
+231:         <header className="m3-topbar">
+232:           <h1>Security Dashboard</h1>
+233:         </header>
+234: 
+235:         <div className="m3-page-content">
+236:           {error && <div className="m3-finding-item critical"><div className="m3-finding-msg">{error}</div></div>}
+237: 
+238:           {view === 'home' ? (
+239:             <div className="m3-home-view">
+240:               <div className={`m3-shield-container ${bulkScanStatus === 'scanning' ? 'scanning' : ''} ${bulkScanStatus === 'done' ? overallRisk : ''}`}>
+241:                 <div className="m3-shield-pulse"></div>
+242:                 <span className="material-symbols-outlined m3-shield-icon">
+243:                   {bulkScanStatus === 'scanning' ? 'radar' : (overallRisk === 'safe' ? 'security' : 'gpp_bad')}
+244:                 </span>
+245:               </div>
+246:               
+247:               <h2 className="m3-home-status">
+248:                 {bulkScanStatus === 'idle' && "System Ready for Scan"}
+249:                 {bulkScanStatus === 'scanning' && "Scanning Extensions across Profiles..."}
+250:                 {bulkScanStatus === 'done' && overallRisk === 'safe' && "Your Browser Extensions are Protected"}
+251:                 {bulkScanStatus === 'done' && overallRisk !== 'safe' && `${riskyExtensions.length} Risky Extension(s) Flagged!`}
+252:               </h2>
+253: 
+254:               {bulkScanStatus === 'scanning' ? (
+255:                 <div className="m3-scan-progress-container">
+256:                   <div className="m3-scan-text">Analyzing: {currentScanItem}</div>
+257:                   <div className="m3-progress-bar-bg">
+258:                     <div className="m3-progress-bar-fill" style={{ width: `${scanProgress}%` }}></div>
+259:                   </div>
+260:                   <div className="m3-scan-text" style={{ textAlign: 'right' }}>{scanProgress}%</div>
+261:                 </div>
+262:               ) : (
+263:                 <button className="m3-btn-primary" onClick={handleBulkScan}>
+264:                   <span className="material-symbols-outlined">search</span>
+265:                   Run Full System Scan ({extensions.length} Extensions)
+266:                 </button>
+267:               )}
+268: 
+269:               {/* Pre-Install / Custom Path / Archive Scanner Card */}
+270:               <div className="m3-preinstall-card">
+271:                 <h3>
+272:                   <span className="material-symbols-outlined" style={{ color: 'var(--md-sys-color-primary)' }}>rule_folder</span>
+273:                   Pre-Install / Unpacked & Archive (.zip/.crx) Scanner
+274:                 </h3>
+275:                 <p>
+276:                   Audit downloaded 3rd-party extensions, unpacked directories, or <code>.zip</code> / <code>.crx</code> packages for cookie stealers, token exfiltration, and C2 sinks <em>before</em> loading them into Chrome.
+277:                 </p>
+278:                 <form className="m3-preinstall-form" onSubmit={handleCustomPathScan}>
+279:                   <input 
+280:                     type="text" 
+281:                     className="m3-input-text" 
+282:                     placeholder="e.g. C:\Downloads\my-extension or package.zip / .crx path"
+283:                     value={customPathInput}
+284:                     onChange={(e) => setCustomPathInput(e.target.value)}
+285:                   />
+286:                   <button type="submit" className="m3-btn-secondary" disabled={customPathScanning}>
+287:                     {customPathScanning ? "Analyzing..." : "Pre-Audit Path"}
+288:                   </button>
+289:                 </form>
+290:                 {customPathError && (
+291:                   <div style={{ marginTop: '12px', color: 'var(--md-sys-color-error)', fontSize: '13px' }}>
+292:                     {customPathError}
+293:                   </div>
+294:                 )}
+295:               </div>
+296: 
+297:               {bulkScanStatus === 'done' && riskyExtensions.length > 0 && (
+298:                 <div className="m3-risky-summary">
+299:                   <h3>Action Required</h3>
+300:                   {riskyExtensions.map((r, i) => (
+301:                     <div key={i} className="m3-risky-item" onClick={() => setReviewPopup({ ext: r.ext, result: r.data })}>
+302:                       {r.ext.icon ? (
+303:                         <img src={r.ext.icon} className="m3-ext-icon-medium" alt="" />
+304:                       ) : (
+305:                         <span className="material-symbols-outlined m3-ext-icon-medium" style={{ color: 'var(--md-sys-color-error)' }}>warning</span>
+306:                       )}
+307:                       <div style={{ flex: 1 }}>
+308:                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+309:                           <strong>{r.ext.name}</strong>
+310:                           {r.ext.isSideloaded && <span className="m3-badge-sideloaded">Sideloaded</span>}
+311:                         </div>
+312:                         <div style={{ fontSize: '13px', color: 'var(--md-sys-color-on-surface-variant)' }}>
+313:                           Score: {r.data.riskScore} | Profile: {r.ext.profile}
+314:                         </div>
+315:                       </div>
+316:                       <button className="m3-btn-secondary">Review</button>
+317:                     </div>
+318:                   ))}
+319:                 </div>
+320:               )}
+321:             </div>
+322:           ) : !selectedExt ? (
+323:             <div className="m3-placeholder">
+324:               <span className="material-symbols-outlined" style={{ fontSize: '64px', color: '#cbd5e1', marginBottom: '16px' }}>extension</span>
+325:               <p>Select an extension to analyze its security profile</p>
+326:             </div>
+327:           ) : (
+328:             <>
+329:               <div className="m3-card m3-ext-header-card">
+330:                 <div className="m3-ext-title-row">
+331:                   {selectedExt.icon ? (
+332:                     <img src={selectedExt.icon} className="m3-ext-icon-large" alt="" />
+333:                   ) : (
+334:                     <span className="material-symbols-outlined m3-ext-icon-large">extension</span>
+335:                   )}
+336:                   <div>
+337:                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+338:                       <h2>{selectedExt.name}</h2>
+339:                       <span className="m3-badge">v{selectedExt.version}</span>
+340:                       {selectedExt.isSideloaded && (
+341:                         <span className="m3-badge-sideloaded">Sideloaded / Unverified</span>
+342:                       )}
+343:                       {selectedExt.profile && (
+344:                         <span className="m3-badge-profile">Profile: {selectedExt.profile}</span>
+345:                       )}
+346:                     </div>
+347:                   </div>
+348:                 </div>
+349:                 {selectedExt.description && (
+350:                   <p className="m3-ext-desc">{selectedExt.description}</p>
+351:                 )}
+352:                 <div className="m3-ext-id">
+353:                   <span className="material-symbols-outlined" style={{ fontSize: '18px', marginRight: '6px', verticalAlign: 'middle' }}>fingerprint</span>
+354:                   ID: <span>{selectedExt.id}</span> | Path: <span style={{ fontSize: '12px', fontFamily: 'monospace' }}>{selectedExt.path}</span>
+355:                 </div>
+356:               </div>
+357: 
+358:               {/* Dynamic Canary Honey-Cookie Sandbox Card */}
+359:               <div className="m3-canary-card">
+360:                 <div className="m3-canary-header">
+361:                   <div className="m3-canary-title">
+362:                     <span className="material-symbols-outlined" style={{ color: '#7c3aed' }}>pest_control</span>
+363:                     Canary (Honey-Cookie) Dynamic Sandbox
+364:                   </div>
+365:                   <span className="m3-canary-badge">Behavioral Evasion Verification</span>
+366:                 </div>
+367:                 <p style={{ fontSize: '13px', color: '#4c1d95', marginBottom: '10px' }}>
+368:                   Inject an isolated high-entropy Honey-Cookie into a headless Chrome sandbox to trap heavily obfuscated or encrypted cookie stealers bypassing static AST filters.
+369:                 </p>
+370:                 <button className="m3-canary-btn" onClick={handleCanaryTest} disabled={canaryTesting}>
+371:                   <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>play_circle</span>
+372:                   {canaryTesting ? "Deploying Honey-Cookie Sandbox..." : "Run Canary Honey-Cookie Verification"}
+373:                 </button>
+374:                 {canaryResult && (
+375:                   <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #ddd6fe', fontSize: '13px' }}>
+376:                     {canaryResult.error ? (
+377:                       <div style={{ color: 'var(--md-sys-color-error)', fontWeight: '500' }}>
+378:                         {canaryResult.error}
+379:                       </div>
+380:                     ) : (
+381:                       <>
+382:                         <div><strong>Injected Canary Honey-Token:</strong></div>
+383:                         <div className="m3-canary-token">{canaryResult.canaryToken}</div>
+384:                         <div style={{
+385:                           marginTop: '8px',
+386:                           padding: '10px 12px',
+387:                           borderRadius: '10px',
+388:                           backgroundColor: canaryResult.canaryLeaked ? '#fee2e2' : '#dcfce7',
+389:                           color: canaryResult.canaryLeaked ? '#991b1b' : '#166534',
+390:                           fontWeight: '600'
+391:                         }}>
+392:                           {canaryResult.verdict}
+393:                         </div>
+394:                         {canaryResult.leakedDetails && canaryResult.leakedDetails.length > 0 && (
+395:                           <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+396:                             {canaryResult.leakedDetails.map((leak, idx) => (
+397:                               <div key={idx} style={{ background: '#fff1f2', border: '1px solid #fecdd3', padding: '8px 10px', borderRadius: '8px', fontSize: '12px', color: '#881337' }}>
+398:                                 <div><strong>[{leak.encoding}]</strong> {leak.method} → <code>{leak.url}</code></div>
+399:                                 <div style={{ fontFamily: 'monospace', marginTop: '2px', opacity: 0.85 }}>Payload: {leak.snippet}</div>
+400:                               </div>
+401:                             ))}
+402:                           </div>
+403:                         )}
+404:                       </>
+405:                     )}
+406:                   </div>
+407:                 )}
+408:               </div>
+409: 
+410:               {scanning ? (
+411:                 <div className="m3-loader-container">
+412:                   <div className="m3-spinner"></div>
+413:                   <p style={{ color: '#475569', fontSize: '18px' }}>Performing AST Scope Taint & Endpoint Intelligence...</p>
+414:                 </div>
+415:               ) : scanResult ? (
+416:                 <>
+417:                   {/* Delta Analysis Banner */}
+418:                   {scanResult.deltaAnalysis && (
+419:                     <div className="m3-delta-banner">
+420:                       <span className="material-symbols-outlined">update</span>
+421:                       <div>
+422:                         <div className="m3-delta-title">Silent Update Delta Detected</div>
+423:                         <div className="m3-delta-desc">
+424:                           Version <strong>v{scanResult.deltaAnalysis.newVersion}</strong> introduced {scanResult.deltaAnalysis.newPermissions.length} new sensitive permission(s) compared to previous version (v{scanResult.deltaAnalysis.previousVersion}).
+425:                         </div>
+426:                       </div>
+427:                     </div>
+428:                   )}
+429: 
+430:                   <div className="m3-dashboard-grid">
+431:                     <div className={`m3-score-card ${getRiskClass(scanResult.riskLevel)}`}>
+432:                       <div className="m3-score-label">Risk Score</div>
+433:                       <div className="m3-score-value">{scanResult.riskScore}</div>
+434:                       <div className="m3-score-level">{scanResult.riskLevel}</div>
+435:                     </div>
+436: 
+437:                     <div className="m3-card m3-stats-card" style={{ marginBottom: 0 }}>
+438:                       <h3>Analysis Statistics</h3>
+439:                       
+440:                       <div className="m3-stat-row">
+441:                         <span className="material-symbols-outlined">folder_open</span>
+442:                         <div className="m3-stat-text">
+443:                           <span>Total JS Files</span>
+444:                           <strong>{scanResult.totalJsFiles}</strong>
+445:                         </div>
+446:                       </div>
+447:                       
+448:                       <div className="m3-stat-row">
+449:                         <span className="material-symbols-outlined">code_blocks</span>
+450:                         <div className="m3-stat-text">
+451:                           <span>Files AST Deep-Analyzed</span>
+452:                           <strong>{scanResult.filesScanned}</strong>
+453:                         </div>
+454:                       </div>
+455:                     </div>
+456:                   </div>
+457: 
+458:                   {scanResult.permissions && scanResult.permissions.length > 0 && (
+459:                     <div className="m3-card m3-permissions-card">
+460:                       <h3>Requested Permissions</h3>
+461:                       <div className="m3-chips-container">
+462:                         {scanResult.permissions.map((p, i) => {
+463:                           const isRisky = p.includes('cookies') || p.includes('http') || p.includes('webRequest') || p.includes('<all_urls>') || p === 'nativeMessaging' || p === 'debugger';
+464:                           return (
+465:                             <span key={i} className={`m3-chip ${isRisky ? 'risky-chip' : ''}`}>
+466:                               {p}
+467:                             </span>
+468:                           );
+469:                         })}
+470:                       </div>
+471:                     </div>
+472:                   )}
+473: 
+474:                   <div className="m3-card m3-findings-card">
+475:                     <h3>Detailed Findings & Verified Taint Flows</h3>
+476:                     
+477:                     {scanResult.findings.length === 0 ? (
+478:                       <div className="m3-finding-item safe" style={{ backgroundColor: '#c4eed0', borderColor: '#c4eed0', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
+479:                         <span className="material-symbols-outlined" style={{ color: '#0d3b1f' }}>check_circle</span>
+480:                         <span style={{ color: '#0d3b1f', fontWeight: '500' }}>No suspicious data flows, exfiltration sinks, or risky permissions detected.</span>
+481:                       </div>
+482:                     ) : (
+483:                       <div className="m3-findings-list">
+484:                         {scanResult.findings.map((f, i) => (
+485:                           <div key={i} className={`m3-finding-item ${f.type.toLowerCase()}`}>
+486:                             <div className="m3-finding-header">
+487:                               <span className="material-symbols-outlined m3-finding-icon">
+488:                                 {getFindingIcon(f.type)}
+489:                               </span>
+490:                               <span className="m3-finding-msg">{f.msg}</span>
+491:                             </div>
+492:                             
+493:                             {f.details && (
+494:                               <div className="m3-finding-details">
+495:                                 {f.details.map((d, j) => (
+496:                                   <div key={j} className="m3-detail-row">
+497:                                     <span className="m3-detail-file">{d.file}</span>: {d.msg}
+498:                                   </div>
+499:                                 ))}
+500:                               </div>
+501:                             )}
+502:                           </div>
+503:                         ))}
+504:                       </div>
+505:                     )}
+506:                   </div>
+507:                 </>
+508:               ) : null}
+509:             </>
+510:           )}
+511:         </div>
+512:       </main>
+513: 
+514:       {/* Review Modal Popup */}
+515:       {reviewPopup && (
+516:         <div className="m3-modal-overlay" onClick={() => setReviewPopup(null)}>
+517:           <div className="m3-modal-content m3-page-content" onClick={e => e.stopPropagation()}>
+518:             <div className="m3-modal-header">
+519:               <h2>{reviewPopup.ext.name}</h2>
+520:               <button className="material-symbols-outlined m3-modal-close" onClick={() => setReviewPopup(null)}>close</button>
+521:             </div>
+522:             
+523:             <div className="m3-dashboard-grid" style={{ marginTop: '24px' }}>
+524:               <div className={`m3-score-card ${getRiskClass(reviewPopup.result.riskLevel)}`}>
+525:                 <div className="m3-score-label">Risk Score</div>
+526:                 <div className="m3-score-value">{reviewPopup.result.riskScore}</div>
+527:                 <div className="m3-score-level">{reviewPopup.result.riskLevel}</div>
+528:               </div>
+529:               
+530:               <div className="m3-card m3-stats-card" style={{ marginBottom: 0 }}>
+531:                 <h3>Analysis Statistics</h3>
+532:                 <div className="m3-stat-row">
+533:                   <span className="material-symbols-outlined">folder_open</span>
+534:                   <div className="m3-stat-text">
+535:                     <span>Total JS Files</span>
+536:                     <strong>{reviewPopup.result.totalJsFiles}</strong>
+537:                   </div>
+538:                 </div>
+539:                 <div className="m3-stat-row">
+540:                   <span className="material-symbols-outlined">code_blocks</span>
+541:                   <div className="m3-stat-text">
+542:                     <span>Files AST Deep-Analyzed</span>
+543:                     <strong>{reviewPopup.result.filesScanned}</strong>
+544:                   </div>
+545:                 </div>
+546:               </div>
+547:             </div>
+548: 
+549:             <div className="m3-card m3-findings-card" style={{ marginTop: '24px' }}>
+550:               <h3>Detailed Findings</h3>
+551:               {reviewPopup.result.findings.length === 0 ? (
+552:                 <div className="m3-finding-item safe" style={{ backgroundColor: '#c4eed0', borderColor: '#c4eed0', flexDirection: 'row', alignItems: 'center', gap: '12px' }}>
+553:                   <span className="material-symbols-outlined" style={{ color: '#0d3b1f' }}>check_circle</span>
+554:                   <span style={{ color: '#0d3b1f', fontWeight: '500' }}>No suspicious data flows or risky permissions detected.</span>
+555:                 </div>
+556:               ) : (
+557:                 <div className="m3-findings-list">
+558:                   {reviewPopup.result.findings.map((f, i) => (
+559:                     <div key={i} className={`m3-finding-item ${f.type.toLowerCase()}`}>
+560:                       <div className="m3-finding-header">
+561:                         <span className="material-symbols-outlined m3-finding-icon">
+562:                           {getFindingIcon(f.type)}
+563:                         </span>
+564:                         <span className="m3-finding-msg">{f.msg}</span>
+565:                       </div>
+566:                       
+567:                       {f.details && (
+568:                         <div className="m3-finding-details">
+569:                           {f.details.map((d, j) => (
+570:                             <div key={j} className="m3-detail-row">
+571:                               <span className="m3-detail-file">{d.file}</span>: {d.msg}
+572:                             </div>
+573:                           ))}
+574:                         </div>
+575:                       )}
+576:                     </div>
+577:                   ))}
+578:                 </div>
+579:               )}
+580:             </div>
+581:           </div>
+582:         </div>
+583:       )}
+584:     </div>
+585:   );
+586: }
+587: 
+588: export default App;
+</file>
+
+<file path="frontend/src/index.css">
+  1: @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap');
+  2: @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0');
+  3: 
+  4: :root {
+  5:   --md-sys-color-background: #f8fafc;
+  6:   --md-sys-color-surface: #ffffff;
+  7:   --md-sys-color-on-surface: #1e293b;
+  8:   --md-sys-color-on-surface-variant: #475569;
+  9:   
+ 10:   --md-sys-color-primary: #0b57d0;
+ 11:   --md-sys-color-primary-container: #d3e3fd;
+ 12:   --md-sys-color-on-primary-container: #041e49;
+ 13:   
+ 14:   --md-sys-color-error: #b3261e;
+ 15:   --md-sys-color-error-container: #f9dedc;
+ 16:   --md-sys-color-on-error-container: #410e0b;
+ 17:   
+ 18:   --md-sys-color-warning: #b36b00;
+ 19:   --md-sys-color-warning-container: #ffdeb3;
+ 20:   --md-sys-color-on-warning-container: #3d2300;
+ 21: 
+ 22:   --md-sys-color-outline-variant: #cbd5e1;
+ 23: }
+ 24: 
+ 25: * {
+ 26:   box-sizing: border-box;
+ 27:   margin: 0;
+ 28:   padding: 0;
+ 29: }
+ 30: 
+ 31: body {
+ 32:   font-family: 'Roboto', sans-serif;
+ 33:   background-color: var(--md-sys-color-background);
+ 34:   color: var(--md-sys-color-on-surface);
+ 35:   -webkit-font-smoothing: antialiased;
+ 36: }
+ 37: 
+ 38: .m3-layout {
+ 39:   display: flex;
+ 40:   height: 100vh;
+ 41:   overflow: hidden;
+ 42: }
+ 43: 
+ 44: /* Sidebar */
+ 45: .m3-sidebar {
+ 46:   width: 350px;
+ 47:   background-color: var(--md-sys-color-background);
+ 48:   display: flex;
+ 49:   flex-direction: column;
+ 50:   padding: 12px 16px;
+ 51:   border-right: 1px solid var(--md-sys-color-outline-variant);
+ 52: }
+ 53: 
+ 54: .m3-sidebar-header {
+ 55:   display: flex;
+ 56:   align-items: center;
+ 57:   gap: 12px;
+ 58:   padding: 16px 12px 32px 12px;
+ 59: }
+ 60: 
+ 61: .m3-sidebar-header .material-symbols-outlined {
+ 62:   color: var(--md-sys-color-primary);
+ 63:   font-size: 32px;
+ 64: }
+ 65: 
+ 66: .m3-sidebar-header h2 {
+ 67:   font-size: 22px;
+ 68:   font-weight: 500;
+ 69:   color: var(--md-sys-color-on-surface);
+ 70: }
+ 71: 
+ 72: .m3-nav-title {
+ 73:   font-size: 14px;
+ 74:   font-weight: 500;
+ 75:   color: var(--md-sys-color-on-surface-variant);
+ 76:   padding: 0 12px 12px 12px;
+ 77: }
+ 78: 
+ 79: .m3-ext-list {
+ 80:   display: flex;
+ 81:   flex-direction: column;
+ 82:   gap: 4px;
+ 83:   overflow-y: auto;
+ 84:   flex: 1;
+ 85:   padding-right: 4px;
+ 86: }
+ 87: 
+ 88: .m3-ext-list::-webkit-scrollbar { width: 6px; }
+ 89: .m3-ext-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+ 90: 
+ 91: .m3-nav-item {
+ 92:   display: flex;
+ 93:   align-items: center;
+ 94:   padding: 12px 16px;
+ 95:   border-radius: 100px;
+ 96:   cursor: pointer;
+ 97:   transition: background 0.2s;
+ 98:   color: var(--md-sys-color-on-surface);
+ 99: }
+100: 
+101: .m3-nav-item:hover {
+102:   background-color: rgba(15, 23, 42, 0.04);
+103: }
+104: 
+105: .m3-nav-item.active {
+106:   background-color: var(--md-sys-color-primary-container);
+107:   color: var(--md-sys-color-on-primary-container);
+108:   font-weight: 500;
+109: }
+110: 
+111: .m3-nav-item-content {
+112:   display: flex;
+113:   flex-direction: column;
+114:   overflow: hidden;
+115: }
+116: 
+117: .m3-ext-name {
+118:   font-size: 14px;
+119:   white-space: nowrap;
+120:   overflow: hidden;
+121:   text-overflow: ellipsis;
+122: }
+123: 
+124: .m3-ext-version {
+125:   font-size: 12px;
+126:   color: var(--md-sys-color-on-surface-variant);
+127:   margin-top: 2px;
+128: }
+129: 
+130: /* Main Content */
+131: .m3-main {
+132:   flex: 1;
+133:   display: flex;
+134:   flex-direction: column;
+135:   background-color: var(--md-sys-color-background);
+136:   overflow-y: auto;
+137: }
+138: 
+139: .m3-topbar {
+140:   display: flex;
+141:   align-items: center;
+142:   padding: 16px 32px;
+143:   height: 64px;
+144:   position: sticky;
+145:   top: 0;
+146:   background-color: var(--md-sys-color-background);
+147:   z-index: 10;
+148: }
+149: 
+150: .m3-topbar h1 {
+151:   font-size: 24px;
+152:   font-weight: 400;
+153: }
+154: 
+155: .m3-page-content {
+156:   padding: 24px 32px;
+157:   max-width: 1000px;
+158: }
+159: 
+160: /* Cards */
+161: .m3-card {
+162:   background-color: var(--md-sys-color-surface);
+163:   border-radius: 24px;
+164:   padding: 24px;
+165:   margin-bottom: 24px;
+166:   box-shadow: 0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.025);
+167:   border: 1px solid rgba(0,0,0,0.05);
+168: }
+169: 
+170: .m3-ext-header-card {
+171:   display: flex;
+172:   flex-direction: column;
+173: }
+174: 
+175: .m3-ext-title-row {
+176:   display: flex;
+177:   align-items: center;
+178:   gap: 16px;
+179:   margin-bottom: 12px;
+180: }
+181: 
+182: .m3-ext-title-row h2 {
+183:   font-size: 28px;
+184:   font-weight: 400;
+185: }
+186: 
+187: .m3-badge {
+188:   background-color: #e2e8f0;
+189:   color: #475569;
+190:   padding: 4px 12px;
+191:   border-radius: 8px;
+192:   font-size: 13px;
+193:   font-weight: 500;
+194: }
+195: 
+196: .m3-ext-desc {
+197:   font-size: 15px;
+198:   color: var(--md-sys-color-on-surface-variant);
+199:   margin-bottom: 16px;
+200:   line-height: 1.5;
+201: }
+202: 
+203: .m3-ext-id {
+204:   color: var(--md-sys-color-on-surface-variant);
+205:   font-family: monospace;
+206:   font-size: 14px;
+207:   background: #f1f5f9;
+208:   padding: 8px 16px;
+209:   border-radius: 8px;
+210:   display: inline-block;
+211:   align-self: flex-start;
+212: }
+213: 
+214: .m3-ext-id span {
+215:   color: var(--md-sys-color-primary);
+216:   font-weight: 600;
+217: }
+218: 
+219: /* Dashboard Results */
+220: .m3-dashboard-grid {
+221:   display: grid;
+222:   grid-template-columns: 1fr 2fr;
+223:   gap: 24px;
+224:   margin-bottom: 24px;
+225: }
+226: 
+227: .m3-score-card {
+228:   display: flex;
+229:   flex-direction: column;
+230:   align-items: center;
+231:   justify-content: center;
+232:   text-align: center;
+233:   border-radius: 24px;
+234:   padding: 32px 24px;
+235: }
+236: 
+237: .m3-score-card.critical {
+238:   background-color: var(--md-sys-color-error-container);
+239:   color: var(--md-sys-color-on-error-container);
+240: }
+241: .m3-score-card.warning {
+242:   background-color: var(--md-sys-color-warning-container);
+243:   color: var(--md-sys-color-on-warning-container);
+244: }
+245: .m3-score-card.safe {
+246:   background-color: #c4eed0;
+247:   color: #0d3b1f;
+248: }
+249: 
+250: .m3-score-label {
+251:   font-size: 16px;
+252:   font-weight: 500;
+253:   margin-bottom: 16px;
+254: }
+255: 
+256: .m3-score-value {
+257:   font-size: 64px;
+258:   font-weight: 400;
+259:   line-height: 1;
+260: }
+261: 
+262: .m3-score-level {
+263:   font-size: 18px;
+264:   font-weight: 500;
+265:   margin-top: 16px;
+266:   text-transform: uppercase;
+267:   letter-spacing: 1px;
+268: }
+269: 
+270: .m3-stats-card h3 {
+271:   font-size: 18px;
+272:   font-weight: 500;
+273:   margin-bottom: 24px;
+274: }
+275: 
+276: .m3-stat-row {
+277:   display: flex;
+278:   align-items: center;
+279:   gap: 16px;
+280:   margin-bottom: 16px;
+281: }
+282: 
+283: .m3-stat-row .material-symbols-outlined {
+284:   color: var(--md-sys-color-primary);
+285:   background: var(--md-sys-color-primary-container);
+286:   padding: 12px;
+287:   border-radius: 12px;
+288: }
+289: 
+290: .m3-stat-text span {
+291:   display: block;
+292:   font-size: 14px;
+293:   color: var(--md-sys-color-on-surface-variant);
+294: }
+295: .m3-stat-text strong {
+296:   display: block;
+297:   font-size: 20px;
+298:   font-weight: 400;
+299:   color: var(--md-sys-color-on-surface);
+300: }
+301: 
+302: /* Permissions Card */
+303: .m3-permissions-card h3 {
+304:   font-size: 18px;
+305:   font-weight: 500;
+306:   margin-bottom: 16px;
+307: }
+308: 
+309: .m3-chips-container {
+310:   display: flex;
+311:   flex-wrap: wrap;
+312:   gap: 8px;
+313: }
+314: 
+315: .m3-chip {
+316:   background: #f1f5f9;
+317:   border: 1px solid var(--md-sys-color-outline-variant);
+318:   padding: 6px 12px;
+319:   border-radius: 8px;
+320:   font-size: 13px;
+321:   font-weight: 500;
+322:   color: var(--md-sys-color-on-surface);
+323: }
+324: 
+325: .m3-chip.risky-chip {
+326:   background: var(--md-sys-color-warning-container);
+327:   color: var(--md-sys-color-on-warning-container);
+328:   border-color: #ffdeb3;
+329: }
+330: 
+331: /* Findings */
+332: .m3-findings-card h3 {
+333:   font-size: 18px;
+334:   font-weight: 500;
+335:   margin-bottom: 24px;
+336: }
+337: 
+338: .m3-finding-item {
+339:   display: flex;
+340:   flex-direction: column;
+341:   padding: 16px;
+342:   border-radius: 16px;
+343:   margin-bottom: 16px;
+344:   background-color: #f8fafc;
+345:   border: 1px solid var(--md-sys-color-outline-variant);
+346: }
+347: 
+348: .m3-finding-item.critical {
+349:   background-color: var(--md-sys-color-error-container);
+350:   border-color: #f9dedc;
+351: }
+352: .m3-finding-item.warning {
+353:   background-color: var(--md-sys-color-warning-container);
+354:   border-color: #ffdeb3;
+355: }
+356: 
+357: .m3-finding-header {
+358:   display: flex;
+359:   align-items: center;
+360:   gap: 12px;
+361: }
+362: 
+363: .m3-finding-icon {
+364:   font-size: 24px;
+365: }
+366: .m3-finding-item.critical .m3-finding-icon { color: var(--md-sys-color-error); }
+367: .m3-finding-item.warning .m3-finding-icon { color: var(--md-sys-color-warning); }
+368: .m3-finding-item.notice .m3-finding-icon { color: var(--md-sys-color-primary); }
+369: 
+370: .m3-finding-msg {
+371:   font-size: 16px;
+372:   font-weight: 500;
+373: }
+374: 
+375: .m3-finding-details {
+376:   margin-top: 16px;
+377:   padding: 16px;
+378:   background: rgba(255,255,255,0.6);
+379:   border-radius: 12px;
+380:   font-family: monospace;
+381:   font-size: 13px;
+382:   color: #1e293b;
+383: }
+384: 
+385: .m3-detail-row {
+386:   margin-bottom: 8px;
+387: }
+388: .m3-detail-row:last-child { margin-bottom: 0; }
+389: .m3-detail-file { font-weight: 700; color: var(--md-sys-color-primary); }
+390: 
+391: /* States */
+392: .m3-placeholder {
+393:   display: flex;
+394:   flex-direction: column;
+395:   align-items: center;
+396:   justify-content: center;
+397:   height: 60vh;
+398:   color: var(--md-sys-color-on-surface-variant);
+399: }
+400: .m3-placeholder p {
+401:   font-size: 18px;
+402: }
+403: 
+404: .m3-loader-container {
+405:   display: flex;
+406:   flex-direction: column;
+407:   align-items: center;
+408:   justify-content: center;
+409:   padding: 64px 0;
+410: }
+411: .m3-spinner {
+412:   width: 48px;
+413:   height: 48px;
+414:   border: 4px solid var(--md-sys-color-primary-container);
+415:   border-top-color: var(--md-sys-color-primary);
+416:   border-radius: 50%;
+417:   animation: spin 1s linear infinite;
+418:   margin-bottom: 24px;
+419: }
+420: 
+421: @keyframes spin { 100% { transform: rotate(360deg); } }
+422: 
+423: /* Home View & Animations */
+424: .m3-home-view {
+425:   display: flex;
+426:   flex-direction: column;
+427:   align-items: center;
+428:   justify-content: center;
+429:   min-height: 70vh;
+430: }
+431: 
+432: .m3-shield-container {
+433:   position: relative;
+434:   width: 160px;
+435:   height: 160px;
+436:   display: flex;
+437:   align-items: center;
+438:   justify-content: center;
+439:   border-radius: 50%;
+440:   background-color: var(--md-sys-color-primary-container);
+441:   color: var(--md-sys-color-primary);
+442:   margin-bottom: 32px;
+443:   transition: all 0.5s ease;
+444: }
+445: 
+446: .m3-shield-container.scanning {
+447:   color: var(--md-sys-color-primary);
+448: }
+449: 
+450: .m3-shield-container.safe {
+451:   background-color: #c4eed0;
+452:   color: #0d3b1f;
+453: }
+454: 
+455: .m3-shield-container.warning, .m3-shield-container.critical {
+456:   background-color: var(--md-sys-color-error-container);
+457:   color: var(--md-sys-color-error);
+458: }
+459: 
+460: .m3-shield-icon {
+461:   font-size: 80px;
+462:   z-index: 2;
+463: }
+464: 
+465: .m3-shield-container.scanning .m3-shield-icon {
+466:   animation: spin 3s linear infinite;
+467: }
+468: 
+469: .m3-shield-pulse {
+470:   position: absolute;
+471:   top: 0; left: 0; right: 0; bottom: 0;
+472:   border-radius: 50%;
+473:   background-color: inherit;
+474:   opacity: 0.5;
+475:   z-index: 1;
+476: }
+477: 
+478: .m3-shield-container.scanning .m3-shield-pulse {
+479:   animation: pulse 1.5s ease-out infinite;
+480: }
+481: 
+482: @keyframes pulse {
+483:   0% { transform: scale(1); opacity: 0.6; }
+484:   100% { transform: scale(1.6); opacity: 0; }
+485: }
+486: 
+487: .m3-home-status {
+488:   font-size: 32px;
+489:   font-weight: 500;
+490:   margin-bottom: 40px;
+491:   color: var(--md-sys-color-on-surface);
+492: }
+493: 
+494: .m3-btn-primary {
+495:   display: flex;
+496:   align-items: center;
+497:   gap: 12px;
+498:   background-color: var(--md-sys-color-primary);
+499:   color: white;
+500:   border: none;
+501:   border-radius: 100px;
+502:   padding: 16px 32px;
+503:   font-size: 18px;
+504:   font-weight: 500;
+505:   cursor: pointer;
+506:   transition: background-color 0.2s, transform 0.1s;
+507:   box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+508: }
+509: 
+510: .m3-btn-primary:hover {
+511:   background-color: #0842a0;
+512:   transform: translateY(-2px);
+513: }
+514: 
+515: .m3-btn-primary:active {
+516:   transform: translateY(0);
+517: }
+518: 
+519: .m3-scan-progress-container {
+520:   width: 100%;
+521:   max-width: 500px;
+522: }
+523: 
+524: .m3-scan-text {
+525:   font-size: 14px;
+526:   color: var(--md-sys-color-on-surface-variant);
+527:   margin-bottom: 8px;
+528:   white-space: nowrap;
+529:   overflow: hidden;
+530:   text-overflow: ellipsis;
+531: }
+532: 
+533: .m3-progress-bar-bg {
+534:   width: 100%;
+535:   height: 8px;
+536:   background-color: var(--md-sys-color-outline-variant);
+537:   border-radius: 4px;
+538:   overflow: hidden;
+539:   margin-bottom: 8px;
+540: }
+541: 
+542: .m3-progress-bar-fill {
+543:   height: 100%;
+544:   background-color: var(--md-sys-color-primary);
+545:   transition: width 0.3s ease;
+546: }
+547: 
+548: .m3-risky-summary {
+549:   margin-top: 48px;
+550:   width: 100%;
+551:   max-width: 600px;
+552: }
+553: 
+554: .m3-risky-summary h3 {
+555:   font-size: 18px;
+556:   font-weight: 500;
+557:   margin-bottom: 16px;
+558:   color: var(--md-sys-color-error);
+559: }
+560: 
+561: .m3-risky-item {
+562:   display: flex;
+563:   align-items: center;
+564:   gap: 16px;
+565:   padding: 16px;
+566:   background-color: var(--md-sys-color-surface);
+567:   border: 1px solid var(--md-sys-color-outline-variant);
+568:   border-radius: 16px;
+569:   margin-bottom: 12px;
+570:   cursor: pointer;
+571:   transition: background-color 0.2s;
+572: }
+573: 
+574: .m3-risky-item:hover {
+575:   background-color: #f1f5f9;
+576: }
+577: 
+578: .m3-btn-secondary {
+579:   background-color: transparent;
+580:   color: var(--md-sys-color-primary);
+581:   border: 1px solid var(--md-sys-color-primary);
+582:   border-radius: 100px;
+583:   padding: 8px 16px;
+584:   font-size: 14px;
+585:   font-weight: 500;
+586:   cursor: pointer;
+587: }
+588: 
+589: /* Modal Popup */
+590: .m3-modal-overlay {
+591:   position: fixed;
+592:   top: 0; left: 0; right: 0; bottom: 0;
+593:   background-color: rgba(15, 23, 42, 0.4);
+594:   backdrop-filter: blur(4px);
+595:   z-index: 1000;
+596:   display: flex;
+597:   align-items: center;
+598:   justify-content: center;
+599:   animation: fadeIn 0.2s ease-out;
+600: }
+601: 
+602: @keyframes fadeIn {
+603:   from { opacity: 0; }
+604:   to { opacity: 1; }
+605: }
+606: 
+607: .m3-modal-content {
+608:   background-color: var(--md-sys-color-background);
+609:   width: 90%;
+610:   max-width: 900px;
+611:   max-height: 90vh;
+612:   border-radius: 24px;
+613:   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+614:   overflow-y: auto;
+615:   padding: 32px;
+616:   animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+617: }
+618: 
+619: @keyframes slideUp {
+620:   from { transform: translateY(20px); opacity: 0; }
+621:   to { transform: translateY(0); opacity: 1; }
+622: }
+623: 
+624: .m3-modal-header {
+625:   display: flex;
+626:   align-items: center;
+627:   justify-content: space-between;
+628:   margin-bottom: 8px;
+629: }
+630: 
+631: .m3-modal-header h2 {
+632:   font-size: 24px;
+633:   font-weight: 500;
+634: }
+635: 
+636: .m3-modal-close {
+637:   background: none;
+638:   border: none;
+639:   font-size: 28px;
+640:   color: var(--md-sys-color-on-surface-variant);
+641:   cursor: pointer;
+642:   padding: 4px;
+643:   border-radius: 50%;
+644:   transition: background 0.2s;
+645: }
+646: 
+647: .m3-modal-close:hover {
+648:   background: rgba(15, 23, 42, 0.05);
+649: }
+650: 
+651: /* Extension Icons */
+652: .m3-ext-icon-small {
+653:   width: 24px;
+654:   height: 24px;
+655:   object-fit: contain;
+656:   margin-right: 12px;
+657:   border-radius: 4px;
+658:   color: var(--md-sys-color-on-surface-variant);
+659: }
+660: 
+661: .m3-ext-icon-medium {
+662:   width: 32px;
+663:   height: 32px;
+664:   object-fit: contain;
+665:   border-radius: 6px;
+666:   color: var(--md-sys-color-error);
+667:   font-size: 32px !important;
+668: }
+669: 
+670: .m3-ext-icon-large {
+671:   width: 48px;
+672:   height: 48px;
+673:   object-fit: contain;
+674:   border-radius: 8px;
+675:   color: var(--md-sys-color-primary);
+676:   font-size: 48px !important;
+677: }
+678: 
+679: /* Sideloaded & Profile Badges */
+680: .m3-badge-sideloaded {
+681:   display: inline-flex;
+682:   align-items: center;
+683:   gap: 4px;
+684:   background-color: var(--md-sys-color-error-container);
+685:   color: var(--md-sys-color-on-error-container);
+686:   padding: 2px 8px;
+687:   border-radius: 100px;
+688:   font-size: 11px;
+689:   font-weight: 700;
+690:   letter-spacing: 0.3px;
+691:   text-transform: uppercase;
+692:   border: 1px solid rgba(179, 38, 30, 0.2);
+693: }
+694: 
+695: .m3-badge-profile {
+696:   display: inline-flex;
+697:   align-items: center;
+698:   background-color: #e2e8f0;
+699:   color: #334155;
+700:   padding: 2px 8px;
+701:   border-radius: 100px;
+702:   font-size: 11px;
+703:   font-weight: 500;
+704: }
+705: 
+706: /* Pre-Install / Custom Path Scanner Card */
+707: .m3-preinstall-card {
+708:   width: 100%;
+709:   max-width: 600px;
+710:   background-color: var(--md-sys-color-surface);
+711:   border: 1px solid var(--md-sys-color-outline-variant);
+712:   border-radius: 20px;
+713:   padding: 20px 24px;
+714:   margin-top: 24px;
+715:   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+716: }
+717: 
+718: .m3-preinstall-card h3 {
+719:   display: flex;
+720:   align-items: center;
+721:   gap: 8px;
+722:   font-size: 16px;
+723:   font-weight: 600;
+724:   color: var(--md-sys-color-on-surface);
+725:   margin-bottom: 8px;
+726: }
+727: 
+728: .m3-preinstall-card p {
+729:   font-size: 13px;
+730:   color: var(--md-sys-color-on-surface-variant);
+731:   margin-bottom: 16px;
+732:   line-height: 1.4;
+733: }
+734: 
+735: .m3-preinstall-form {
+736:   display: flex;
+737:   gap: 12px;
+738: }
+739: 
+740: .m3-input-text {
+741:   flex: 1;
+742:   padding: 10px 16px;
+743:   border-radius: 100px;
+744:   border: 1px solid var(--md-sys-color-outline-variant);
+745:   font-size: 14px;
+746:   outline: none;
+747:   font-family: inherit;
+748:   transition: border-color 0.2s, box-shadow 0.2s;
+749: }
+750: 
+751: .m3-input-text:focus {
+752:   border-color: var(--md-sys-color-primary);
+753:   box-shadow: 0 0 0 3px rgba(11, 87, 208, 0.15);
+754: }
+755: 
+756: /* Canary Sandbox Card */
+757: .m3-canary-card {
+758:   background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%);
+759:   border: 1px solid #ddd6fe;
+760:   border-radius: 20px;
+761:   padding: 20px 24px;
+762:   margin-top: 20px;
+763: }
+764: 
+765: .m3-canary-header {
+766:   display: flex;
+767:   align-items: center;
+768:   justify-content: space-between;
+769:   margin-bottom: 12px;
+770: }
+771: 
+772: .m3-canary-title {
+773:   display: flex;
+774:   align-items: center;
+775:   gap: 8px;
+776:   font-size: 16px;
+777:   font-weight: 600;
+778:   color: #5b21b6;
+779: }
+780: 
+781: .m3-canary-badge {
+782:   background-color: #7c3aed;
+783:   color: white;
+784:   padding: 3px 10px;
+785:   border-radius: 100px;
+786:   font-size: 11px;
+787:   font-weight: 600;
+788:   text-transform: uppercase;
+789:   letter-spacing: 0.5px;
+790: }
+791: 
+792: .m3-canary-token {
+793:   display: inline-block;
+794:   background-color: #ffffff;
+795:   border: 1px dashed #7c3aed;
+796:   color: #6d28d9;
+797:   padding: 4px 10px;
+798:   border-radius: 6px;
+799:   font-family: monospace;
+800:   font-size: 13px;
+801:   margin: 6px 0;
+802: }
+803: 
+804: .m3-canary-btn {
+805:   background-color: #7c3aed;
+806:   color: white;
+807:   border: none;
+808:   border-radius: 100px;
+809:   padding: 8px 18px;
+810:   font-size: 13px;
+811:   font-weight: 500;
+812:   cursor: pointer;
+813:   display: inline-flex;
+814:   align-items: center;
+815:   gap: 6px;
+816:   transition: background-color 0.2s, transform 0.1s;
+817: }
+818: 
+819: .m3-canary-btn:hover {
+820:   background-color: #6d28d9;
+821:   transform: translateY(-1px);
+822: }
+823: 
+824: .m3-canary-btn:disabled {
+825:   opacity: 0.6;
+826:   cursor: not-allowed;
+827: }
+828: 
+829: .m3-delta-banner {
+830:   background-color: #fff7ed;
+831:   border: 1px solid #fed7aa;
+832:   border-radius: 16px;
+833:   padding: 14px 18px;
+834:   margin-bottom: 16px;
+835:   display: flex;
+836:   align-items: flex-start;
+837:   gap: 12px;
+838: }
+839: 
+840: .m3-delta-banner .material-symbols-outlined {
+841:   color: #ea580c;
+842:   font-size: 24px;
+843: }
+844: 
+845: .m3-delta-title {
+846:   font-weight: 600;
+847:   color: #9a3412;
+848:   font-size: 14px;
+849:   margin-bottom: 4px;
+850: }
+851: 
+852: .m3-delta-desc {
+853:   font-size: 13px;
+854:   color: #7c2d12;
+855: }
+</file>
+
+<file path="frontend/src/main.jsx">
+ 1: import { StrictMode } from 'react'
+ 2: import { createRoot } from 'react-dom/client'
+ 3: import './index.css'
+ 4: import App from './App.jsx'
+ 5: 
+ 6: createRoot(document.getElementById('root')).render(
+ 7:   <StrictMode>
+ 8:     <App />
+ 9:   </StrictMode>,
+10: )
+</file>
+
+<file path="frontend/index.html">
+ 1: <!doctype html>
+ 2: <html lang="en">
+ 3:   <head>
+ 4:     <meta charset="UTF-8" />
+ 5:     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+ 6:     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ 7:     <title>frontend</title>
+ 8:   </head>
+ 9:   <body>
+10:     <div id="root"></div>
+11:     <script type="module" src="/src/main.jsx"></script>
+12:   </body>
+13: </html>
+</file>
+
+<file path="frontend/package.json">
+ 1: {
+ 2:   "name": "frontend",
+ 3:   "private": true,
+ 4:   "version": "0.0.0",
+ 5:   "type": "module",
+ 6:   "scripts": {
+ 7:     "dev": "vite",
+ 8:     "build": "vite build",
+ 9:     "lint": "oxlint",
+10:     "preview": "vite preview"
+11:   },
+12:   "dependencies": {
+13:     "react": "^19.2.8",
+14:     "react-dom": "^19.2.8"
+15:   },
+16:   "devDependencies": {
+17:     "@types/react": "^19.2.18",
+18:     "@types/react-dom": "^19.2.7",
+19:     "@vitejs/plugin-react": "^6.1.1",
+20:     "oxlint": "^1.81.0",
+21:     "vite": "^8.3.0"
+22:   }
+23: }
+</file>
+
+<file path="frontend/vite.config.js">
+1: import react from '@vitejs/plugin-react'
+2: import { defineConfig } from 'vite'
+3: 
+4: // https://vite.dev/config/
+5: export default defineConfig({
+6:   plugins: [react()],
+7: })
+</file>
+
+<file path="package.json">
+ 1: {
+ 2:   "name": "extension-analyzer",
+ 3:   "version": "1.0.0",
+ 4:   "private": true,
+ 5:   "description": "AST delta isolation and targeted taint analysis demo for extension updates.",
+ 6:   "main": "analyzer.js",
+ 7:   "scripts": {
+ 8:     "analyze": "node analyzer.js"
+ 9:   },
+10:   "dependencies": {
+11:     "@babel/parser": "^7.25.7",
+12:     "@babel/traverse": "^7.25.7"
+13:   }
+14: }
+</file>
+
+</files>

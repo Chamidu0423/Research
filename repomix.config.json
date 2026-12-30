@@ -1,0 +1,39 @@
+{
+  "output": {
+    "filePath": "repomix-output.xml",
+    "style": "xml",
+    "headerText": "Mystique - Automated Chrome Extension Security & AST Taint Analysis Engine\nCore System Source Code (Excluding Libraries, Lockfiles, and Binary Assets)",
+    "removeComments": false,
+    "removeEmptyLines": false,
+    "showLineNumbers": true
+  },
+  "include": [
+    "backend/index.js",
+    "backend/package.json",
+    "frontend/src/App.jsx",
+    "frontend/src/index.css",
+    "frontend/src/main.jsx",
+    "frontend/src/App.css",
+    "frontend/index.html",
+    "frontend/vite.config.js",
+    "frontend/package.json",
+    "package.json"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      "**/node_modules/**",
+      "**/package-lock.json",
+      "**/dist/**",
+      "**/*.svg",
+      "**/*.png",
+      "**/*.jpg",
+      "**/*.ico",
+      "**/.oxlintrc.json",
+      "**/README.md",
+      "repomix-output.xml"
+    ]
+  }
+}
+

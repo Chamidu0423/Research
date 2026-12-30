@@ -1,0 +1,14 @@
+{
+  "name": "extension-analyzer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AST delta isolation and targeted taint analysis demo for extension updates.",
+  "main": "analyzer.js",
+  "scripts": {
+    "analyze": "node analyzer.js"
+  },
+  "dependencies": {
+    "@babel/parser": "^7.25.7",
+    "@babel/traverse": "^7.25.7"
+  }
+}
